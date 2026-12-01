@@ -60,9 +60,19 @@ skipped-functions = [
     "switch",
     "vapply",
     "warning",
+    // data.table
     "fifelse",
+    // dplyr
+    "arrange",
+    "case_when",
+    "filter",
+    "filter_out",
+    "group_by",
     "if_else",
-    "tribble"
+    "join_by",
+    "relocate",
+    "select",
+    "tribble",
 ]
 ```
 

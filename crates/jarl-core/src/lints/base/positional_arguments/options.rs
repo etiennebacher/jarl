@@ -32,9 +32,18 @@ const DEFAULT_SKIPPED_FUNCTIONS: &[&str] = &[
     "switch",
     "vapply",
     "warning",
-    // in packages
+    // data.table
     "fifelse",
+    // dplyr
+    "arrange",
+    "case_when",
+    "filter",
+    "filter_out",
+    "group_by",
     "if_else",
+    "join_by",
+    "relocate",
+    "select",
     "tribble",
 ];
 
@@ -74,9 +83,19 @@ const DEFAULT_SKIPPED_FUNCTIONS: &[&str] = &[
 ///     "switch",
 ///     "vapply",
 ///     "warning",
+///     // data.table
 ///     "fifelse",
+///     // dplyr
+///     "arrange",
+///     "case_when",
+///     "filter",
+///     "filter_out",
+///     "group_by",
 ///     "if_else",
-///     "tribble"
+///     "join_by",
+///     "relocate",
+///     "select",
+///     "tribble",
 /// ]
 /// ```
 ///
