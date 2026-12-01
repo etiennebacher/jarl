@@ -35,7 +35,7 @@ the default list. Specifying both is an error.
 ### Default values
 
 ```toml
-max-positional-args = 3
+max-positional-args = 4
 skipped-functions = [
     "apply",
     "c",

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use crate::rule_options::resolve_with_extend;
 
 /// Default maximum number of positional arguments allowed in a call.
-const DEFAULT_MAX_POSITIONAL_ARGS: usize = 3;
+const DEFAULT_MAX_POSITIONAL_ARGS: usize = 4;
 
 /// Variadic functions whose positional arguments are idiomatic and therefore
 /// allowed by default, e.g. `c(1, 2, 3)` or `paste("a", "b", "c")`.
@@ -58,7 +58,7 @@ const DEFAULT_SKIPPED_FUNCTIONS: &[&str] = &[
 /// ### Default values
 ///
 /// ```toml
-/// max-positional-args = 3
+/// max-positional-args = 4
 /// skipped-functions = [
 ///     "apply",
 ///     "c",
