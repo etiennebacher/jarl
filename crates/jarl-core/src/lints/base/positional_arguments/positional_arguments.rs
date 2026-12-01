@@ -5,7 +5,8 @@ use crate::utils::{get_function_name, get_unnamed_args};
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
-/// Version added: 0.6.0
+/// <!-- docs: start -->
+/// Version added: unreleased
 ///
 /// ## What it does
 ///
@@ -19,12 +20,11 @@ use biome_rowan::AstNode;
 /// changes in the argument order. Naming the arguments documents intent at the
 /// call site and is more robust.
 ///
-/// The maximum number of allowed positional arguments is 3 by default and can
-/// be customized with the `max-positional-args` option in `jarl.toml` (see [rule-specific arguments](https://jarl.etiennebacher.com/reference/config-file#rule-specific-arguments)).
+/// Functions whose positional arguments are idiomatic, such as `c()`,
+/// `paste()` and `paste0()`, are skipped by default. The `...` argument is not
+/// counted as a positional argument.
 ///
-/// Variadic functions whose positional arguments are idiomatic, such as `c()`,
-/// `paste()` and `paste0()`, are skipped by default. The list of skipped
-/// functions can be customized with `skipped-functions` / `extend-skipped-functions`.
+/// This rule does not have an automatic fix.
 ///
 /// ## Example
 ///
@@ -37,6 +37,7 @@ use biome_rowan::AstNode;
 /// ```r
 /// grepl("a", x, ignore.case = TRUE, perl = FALSE)
 /// ```
+/// <!-- docs: end -->
 pub fn positional_arguments(ast: &RCall, checker: &Checker) -> anyhow::Result<Option<Diagnostic>> {
     let options = &checker.rule_options.positional_arguments;
 

@@ -512,7 +512,10 @@ pub struct LinterTomlOptions {
     /// # Options for the `positional_arguments` rule
     ///
     /// Use `max-positional-args` to control how many positional (unnamed)
-    /// arguments a call may have before it is reported. Defaults to `3`.
+    /// arguments a call may have before it is reported. Use `skipped-functions`
+    /// to fully replace the default list of functions whose positional
+    /// arguments are allowed. Use `extend-skipped-functions` to add to the
+    /// default list. Specifying both is an error.
     #[serde(rename = "positional_arguments")]
     pub positional_arguments: Option<PositionalArgumentsOptions>,
 

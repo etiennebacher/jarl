@@ -38,14 +38,60 @@ const DEFAULT_SKIPPED_FUNCTIONS: &[&str] = &[
     "tribble",
 ];
 
-/// TOML options for `[lint.positional_arguments]`.
-///
+/// <!-- docs: start -->
 /// Use `max-positional-args` to control how many positional (unnamed) arguments
-/// a call may have before it is reported. Defaults to `3`.
+/// a call may have before it is reported.
 ///
 /// Use `skipped-functions` to fully replace the default list of functions whose
 /// positional arguments are allowed. Use `extend-skipped-functions` to add to
 /// the default list. Specifying both is an error.
+///
+/// ### Default values
+///
+/// ```toml
+/// max-positional-args = 3
+/// skipped-functions = [
+///     "apply",
+///     "c",
+///     "cat",
+///     "cbind",
+///     "cbind.data.frame",
+///     "file.path",
+///     "gettextf",
+///     "gsub",
+///     "ifelse",
+///     "ISOdatetime",
+///     "lapply",
+///     "list",
+///     "message",
+///     "paste",
+///     "paste0",
+///     "rbind",
+///     "rm",
+///     "sprintf",
+///     "stop",
+///     "stopifnot",
+///     "switch",
+///     "vapply",
+///     "warning",
+///     "fifelse",
+///     "if_else",
+///     "tribble"
+/// ]
+/// ```
+///
+/// ### TOML settings
+///
+/// ```toml
+/// [lint]
+/// ...
+///
+/// [lint.positional_arguments]
+/// max-positional-args = 2
+/// # Also allow any number of positional arguments in `my_fun()`.
+/// extend-skipped-functions = ["my_fun"]
+/// ```
+/// <!-- docs: end -->
 #[derive(Clone, Debug, PartialEq, Eq, Default, serde::Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]

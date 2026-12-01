@@ -265,6 +265,18 @@
             }
           ]
         },
+        "positional_arguments": {
+          "title": "Options for the `positional_arguments` rule",
+          "description": "Use `max-positional-args` to control how many positional (unnamed)\narguments a call may have before it is reported. Use `skipped-functions`\nto fully replace the default list of functions whose positional\narguments are allowed. Use `extend-skipped-functions` to add to the\ndefault list. Specifying both is an error.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PositionalArgumentsOptions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "quotes": {
           "title": "Options for the `quotes` rule",
           "description": "Use `quote` to choose the preferred quote delimiter for string\nliterals. Valid values are `\"double\"` (default) and `\"single\"`.",
@@ -541,6 +553,40 @@
             "string",
             "null"
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "PositionalArgumentsOptions": {
+      "description": "<!-- docs: start -->\nUse `max-positional-args` to control how many positional (unnamed) arguments\na call may have before it is reported.\n\nUse `skipped-functions` to fully replace the default list of functions whose\npositional arguments are allowed. Use `extend-skipped-functions` to add to\nthe default list. Specifying both is an error.\n\n### Default values\n\n```toml\nmax-positional-args = 3\nskipped-functions = [\n    \"apply\",\n    \"c\",\n    \"cat\",\n    \"cbind\",\n    \"cbind.data.frame\",\n    \"file.path\",\n    \"gettextf\",\n    \"gsub\",\n    \"ifelse\",\n    \"ISOdatetime\",\n    \"lapply\",\n    \"list\",\n    \"message\",\n    \"paste\",\n    \"paste0\",\n    \"rbind\",\n    \"rm\",\n    \"sprintf\",\n    \"stop\",\n    \"stopifnot\",\n    \"switch\",\n    \"vapply\",\n    \"warning\",\n    \"fifelse\",\n    \"if_else\",\n    \"tribble\"\n]\n```\n\n### TOML settings\n\n```toml\n[lint]\n...\n\n[lint.positional_arguments]\nmax-positional-args = 2\n# Also allow any number of positional arguments in `my_fun()`.\nextend-skipped-functions = [\"my_fun\"]\n```\n<!-- docs: end -->",
+      "type": "object",
+      "properties": {
+        "max-positional-args": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "default": null
+        },
+        "skipped-functions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "extend-skipped-functions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false

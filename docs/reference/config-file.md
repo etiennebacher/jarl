@@ -342,6 +342,7 @@ configuration file, see the relevant rule documentation page for details:
 * [`missing_argument`](../rules/missing_argument.md#configuration-options)
 * [`nested_pipe`](../rules/nested_pipe.md#configuration-options)
 * [`pipe_consistency`](../rules/pipe_consistency.md#configuration-options)
+* [`positional_arguments`](../rules/positional_arguments.md#configuration-options)
 * [`quotes`](../rules/quotes.md#configuration-options)
 * [`true_false_symbol`](../rules/true_false_symbol.md#configuration-options)
 * [`undesirable_function`](../rules/undesirable_function.md#configuration-options)
