@@ -4,6 +4,7 @@ use crate::utils::{get_arg_by_position, get_function_name, node_contains_comment
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
+/// <!-- docs: start -->
 /// Version added: 0.0.8
 ///
 /// ## What it does
@@ -36,6 +37,11 @@ use biome_rowan::AstNode;
 /// `identical(class(...), "some_class")` would break if a class is added or
 /// removed to the object being tested.
 ///
+/// This rule has an automated fix marked unsafe because `inherits()` is not
+/// strictly equivalent to the original code. For instance,
+/// `identical(class(x), "data.frame")` is `FALSE` if `x` is a tibble, but
+/// `inherits(x, "data.frame")` is `TRUE`.
+///
 /// ## Example
 ///
 /// ```r
@@ -64,6 +70,7 @@ use biome_rowan::AstNode;
 /// ## References
 ///
 /// See `?inherits`
+/// <!-- docs: end -->
 pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic>> {
     let RBinaryExpressionFields { left, operator, right } = ast.as_fields();
 
