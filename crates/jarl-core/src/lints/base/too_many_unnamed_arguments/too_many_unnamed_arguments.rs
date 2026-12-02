@@ -15,14 +15,11 @@ use biome_rowan::AstNode;
 ///
 /// ## Why is this bad?
 ///
-/// Relying on argument position forces the reader to remember the function's
-/// signature to understand what each value means, and makes calls fragile to
-/// changes in the argument order. Naming the arguments documents intent at the
-/// call site and is more robust.
-///
-/// Functions whose unnamed arguments are idiomatic, such as `c()`,
-/// `paste()` and `paste0()`, are skipped by default. The `...` argument is not
-/// counted as an unnamed argument.
+/// Relying on argument position forces the reader to remember the function
+/// definition to understand what each value means. It also makes calls
+/// fragile to changes in the argument order, for instance if the function is
+/// updated in the future. Explicitly naming arguments in the function call
+/// improves both readability and robustness of code.
 ///
 /// This rule does not have an automatic fix.
 ///
