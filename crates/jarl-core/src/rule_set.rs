@@ -602,13 +602,6 @@ declare_rules! {
         fix: None,
         min_r_version: None,
     },
-    PositionalArguments => {
-        name: "positional_arguments",
-        categories: [Read, Susp],
-        default: Disabled,
-        fix: None,
-        min_r_version: None,
-    },
     Quotes => {
         name: "quotes",
         categories: [Read],
@@ -717,6 +710,13 @@ declare_rules! {
     TodoComment => {
         name: "todo_comment",
         categories: [Read],
+        default: Disabled,
+        fix: None,
+        min_r_version: None,
+    },
+    TooManyUnnamedArguments => {
+        name: "too_many_unnamed_arguments",
+        categories: [Read, Susp],
         default: Disabled,
         fix: None,
         min_r_version: None,

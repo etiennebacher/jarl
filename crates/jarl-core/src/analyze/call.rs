@@ -26,7 +26,6 @@ use crate::lints::base::matrix_apply::matrix_apply::matrix_apply;
 use crate::lints::base::missing_argument::missing_argument::missing_argument;
 use crate::lints::base::null_list::null_list::null_list;
 use crate::lints::base::outer_negation::outer_negation::outer_negation;
-use crate::lints::base::positional_arguments::positional_arguments::positional_arguments;
 use crate::lints::base::redundant_ifelse::redundant_ifelse::redundant_ifelse;
 use crate::lints::base::rep_times_ignored::rep_times_ignored::rep_times_ignored;
 use crate::lints::base::sample_int::sample_int::sample_int;
@@ -35,6 +34,7 @@ use crate::lints::base::sprintf::sprintf::sprintf;
 use crate::lints::base::stopifnot_all::stopifnot_all::stopifnot_all;
 use crate::lints::base::strings_as_factors::strings_as_factors::strings_as_factors;
 use crate::lints::base::system_file::system_file::system_file;
+use crate::lints::base::too_many_unnamed_arguments::too_many_unnamed_arguments::too_many_unnamed_arguments;
 use crate::lints::base::undesirable_function::undesirable_function::undesirable_function;
 use crate::lints::base::undesirable_operator::undesirable_operator::undesirable_operator_call;
 use crate::lints::base::unnecessary_anonymous_function::unnecessary_anonymous_function::unnecessary_anonymous_function;
@@ -135,9 +135,6 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
     if checker.is_rule_enabled(Rule::OuterNegation) {
         checker.report_diagnostic(outer_negation(r_expr, fn_name, ns_prefix)?);
     }
-    if checker.is_rule_enabled(Rule::PositionalArguments) {
-        checker.report_diagnostic(positional_arguments(r_expr, checker)?);
-    }
     if checker.is_rule_enabled(Rule::RedundantIfelse) {
         checker.report_diagnostic(redundant_ifelse(r_expr, fn_name)?);
     }
@@ -161,6 +158,9 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
     }
     if checker.is_rule_enabled(Rule::SystemFile) {
         checker.report_diagnostic(system_file(r_expr, fn_name)?);
+    }
+    if checker.is_rule_enabled(Rule::TooManyUnnamedArguments) {
+        checker.report_diagnostic(too_many_unnamed_arguments(r_expr, checker)?);
     }
     if checker.is_rule_enabled(Rule::UndesirableFunction) {
         checker.report_diagnostic(undesirable_function(r_expr, fn_name, ns_prefix, checker)?);
