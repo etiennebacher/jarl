@@ -41,8 +41,6 @@ skipped-functions = [
     "cbind.data.frame",
     "file.path",
     "gettextf",
-    "gsub",
-    "ifelse",
     "ISOdatetime",
     "lapply",
     "list",
@@ -57,15 +55,12 @@ skipped-functions = [
     "switch",
     "vapply",
     "warning",
-    // data.table
-    "fifelse",
-    // dplyr
+    # dplyr
     "arrange",
     "case_when",
     "filter",
     "filter_out",
     "group_by",
-    "if_else",
     "join_by",
     "relocate",
     "select",
