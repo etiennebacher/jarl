@@ -34,6 +34,12 @@ the default list. Specifying both is an error.
 ```toml
 max-unnamed-args = 4
 skipped-functions = [
+    ".C",
+    ".Call",
+    ".External",
+    ".External2",
+    ".Fortran",
+    ".Internal",
     "apply",
     "c",
     "cat",
@@ -83,11 +89,11 @@ extend-skipped-functions = ["my_fun"]
 ## Example
 
 ```r
-grepl("a", x, TRUE, FALSE)
+sub("a", "b", x, TRUE, FALSE)
 ```
 
 Use instead:
 
 ```r
-grepl("a", x, ignore.case = TRUE, perl = FALSE)
+sub("a", "b", x, ignore.case = TRUE, perl = FALSE)
 ```

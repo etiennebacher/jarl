@@ -1052,7 +1052,7 @@ max-unnamed-args = "foo"
       |
     5 | max-unnamed-args = "foo"
       |                    ^^^^^
-    invalid type: string "foo", expected a non-negative integer
+    invalid type: string "foo", expected usize
     "#
     );
 
@@ -1095,7 +1095,7 @@ max-unnamed-args = -1
       |
     5 | max-unnamed-args = -1
       |                    ^^
-    invalid value: integer `-1`, expected a non-negative integer
+    invalid value: integer `-1`, expected usize
     "#
     );
 

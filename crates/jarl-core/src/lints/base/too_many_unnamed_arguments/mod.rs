@@ -54,9 +54,17 @@ mod tests {
         expect_no_lint("c(1, 2, 3, 4, 5)", "too_many_unnamed_arguments", None);
         expect_no_lint("paste(a, b, c, d, e)", "too_many_unnamed_arguments", None);
         expect_no_lint("paste0(a, b, c, d, e)", "too_many_unnamed_arguments", None);
+        expect_no_lint(
+            ".Call(C_foo, a, b, c, d)",
+            "too_many_unnamed_arguments",
+            None,
+        );
 
         // The `...` forwarding argument is not counted as unnamed.
         expect_no_lint("foo(a, b, c, d, ...)", "too_many_unnamed_arguments", None);
+
+        // Empty arguments are not counted as unnamed.
+        expect_no_lint("foo(a, b, c, d, , )", "too_many_unnamed_arguments", None);
     }
 
     #[test]

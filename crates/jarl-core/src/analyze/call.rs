@@ -160,7 +160,7 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
         checker.report_diagnostic(system_file(r_expr, fn_name)?);
     }
     if checker.is_rule_enabled(Rule::TooManyUnnamedArguments) {
-        checker.report_diagnostic(too_many_unnamed_arguments(r_expr, checker)?);
+        checker.report_diagnostic(too_many_unnamed_arguments(r_expr, fn_name, checker)?);
     }
     if checker.is_rule_enabled(Rule::UndesirableFunction) {
         checker.report_diagnostic(undesirable_function(r_expr, fn_name, ns_prefix, checker)?);

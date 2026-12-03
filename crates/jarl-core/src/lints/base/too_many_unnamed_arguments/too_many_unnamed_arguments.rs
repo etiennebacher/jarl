@@ -1,7 +1,7 @@
 use crate::checker::Checker;
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_function_name, get_unnamed_args};
+use crate::utils::get_unnamed_args;
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
@@ -26,33 +26,36 @@ use biome_rowan::AstNode;
 /// ## Example
 ///
 /// ```r
-/// grepl("a", x, TRUE, FALSE)
+/// sub("a", "b", x, TRUE, FALSE)
 /// ```
 ///
 /// Use instead:
 ///
 /// ```r
-/// grepl("a", x, ignore.case = TRUE, perl = FALSE)
+/// sub("a", "b", x, ignore.case = TRUE, perl = FALSE)
 /// ```
 /// <!-- docs: end -->
 pub fn too_many_unnamed_arguments(
     ast: &RCall,
+    fn_name: &str,
     checker: &Checker,
 ) -> anyhow::Result<Option<Diagnostic>> {
     let options = &checker.rule_options.too_many_unnamed_arguments;
 
-    let function_name = get_function_name(ast.function()?);
-    if options.skipped_functions.contains(&function_name) {
+    if options.skipped_functions.contains(fn_name) {
         return Ok(None);
     }
 
-    // Count unnamed arguments, but not the `...` forwarding argument: it stands
-    // for arguments passed from the enclosing function, which cannot be named
-    // here.
+    // Count unnamed arguments, but not empty ones (nothing to name) nor the
+    // `...` forwarding argument: it stands for arguments passed from the
+    // enclosing function, which cannot be named here.
     let args = ast.arguments()?.items();
     let n_unnamed = get_unnamed_args(&args)
         .iter()
-        .filter(|arg| !matches!(arg.value(), Some(AnyRExpression::RDots(_))))
+        .filter(|arg| {
+            arg.value()
+                .is_some_and(|value| !matches!(value, AnyRExpression::RDots(_)))
+        })
         .count();
 
     if n_unnamed <= options.max_unnamed_args {
