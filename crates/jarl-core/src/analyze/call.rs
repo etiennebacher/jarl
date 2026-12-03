@@ -34,6 +34,7 @@ use crate::lints::base::sprintf::sprintf::sprintf;
 use crate::lints::base::stopifnot_all::stopifnot_all::stopifnot_all;
 use crate::lints::base::strings_as_factors::strings_as_factors::strings_as_factors;
 use crate::lints::base::system_file::system_file::system_file;
+use crate::lints::base::too_many_unnamed_arguments::too_many_unnamed_arguments::too_many_unnamed_arguments;
 use crate::lints::base::undesirable_function::undesirable_function::undesirable_function;
 use crate::lints::base::undesirable_operator::undesirable_operator::undesirable_operator_call;
 use crate::lints::base::unnecessary_anonymous_function::unnecessary_anonymous_function::unnecessary_anonymous_function;
@@ -157,6 +158,9 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
     }
     if checker.is_rule_enabled(Rule::SystemFile) {
         checker.report_diagnostic(system_file(r_expr, fn_name)?);
+    }
+    if checker.is_rule_enabled(Rule::TooManyUnnamedArguments) {
+        checker.report_diagnostic(too_many_unnamed_arguments(r_expr, fn_name, checker)?);
     }
     if checker.is_rule_enabled(Rule::UndesirableFunction) {
         checker.report_diagnostic(undesirable_function(r_expr, fn_name, ns_prefix, checker)?);

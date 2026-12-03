@@ -101,6 +101,7 @@ declare_rule_options! {
     base::nested_pipe => ResolvedNestedPipeOptions,
     base::pipe_consistency => ResolvedPipeConsistencyOptions,
     base::quotes => ResolvedQuotesOptions,
+    base::too_many_unnamed_arguments => ResolvedTooManyUnnamedArgumentsOptions,
     base::true_false_symbol => ResolvedTrueFalseSymbolOptions,
     base::undesirable_function => ResolvedUndesirableFunctionOptions,
     base::undesirable_operator => ResolvedUndesirableOperatorOptions,

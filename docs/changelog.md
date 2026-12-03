@@ -15,6 +15,7 @@
   * `null_list` (#785, @JosephBARBIERDARNAL)
   * `terminal_close` (#811)
   * `todo_comment` (#739, @Yousa-Mirage)
+  * `too_many_unnamed_arguments` (#552)
   * `unnecessary_anonymous_function` (#827)
 
 * Improved rules:

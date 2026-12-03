@@ -168,6 +168,7 @@ website:
             - rules/system_file.md
             - rules/terminal_close.md
             - rules/todo_comment.md
+            - rules/too_many_unnamed_arguments.md
             - rules/true_false_symbol.md
             - rules/undesirable_function.md
             - rules/undesirable_operator.md

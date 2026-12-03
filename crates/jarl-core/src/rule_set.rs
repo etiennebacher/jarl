@@ -714,6 +714,13 @@ declare_rules! {
         fix: None,
         min_r_version: None,
     },
+    TooManyUnnamedArguments => {
+        name: "too_many_unnamed_arguments",
+        categories: [Read, Susp],
+        default: Disabled,
+        fix: None,
+        min_r_version: None,
+    },
     TrueFalseSymbol => {
         name: "true_false_symbol",
         categories: [Read],

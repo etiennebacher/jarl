@@ -150,6 +150,7 @@ dat <- as.data.frame(
     c("system_file", "readability", "✅", ""),
     c("terminal_close", "suspicious", "❌", ""),
     c("todo_comment", "readability", "❌", "Disabled by default"),
+    c("too_many_unnamed_arguments", "readability, suspicious", "❌", "Disabled by default"),
     c("true_false_symbol", "readability", "❌", ""),
     c("undesirable_function", "correctness", "❌", ""),
     c("undesirable_operator", "correctness", "❌", ""),
