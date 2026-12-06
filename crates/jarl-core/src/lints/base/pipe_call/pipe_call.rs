@@ -4,7 +4,7 @@ use air_r_syntax::*;
 use biome_rowan::AstNode;
 
 /// <!-- docs: start -->
-/// Version added: 0.7.0
+/// Version added: unreleased
 ///
 /// ## What it does
 ///

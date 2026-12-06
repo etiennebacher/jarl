@@ -1,6 +1,6 @@
 # pipe_call
 
-::: {.callout-note title="Added in 0.7.0" .low-opacity}
+::: {.callout-note title="Added in development version" .low-opacity}
 :::
 
 ## What it does
