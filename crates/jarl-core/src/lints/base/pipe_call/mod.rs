@@ -116,7 +116,9 @@ mod tests {
                     "x %>% `some function`",
                     "x %>% caf\u{e9}",
                     "x %>% .",
-                    "# leading\nx %>% # before function\n  sum # trailing",
+                    "# leading
+x %>% # before function
+  sum # trailing",
                     "f(x %>% sum, y %>% mean)",
                 ],
                 "pipe_call",

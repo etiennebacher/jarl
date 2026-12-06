@@ -126,7 +126,7 @@ mod tests {
         // No fixes because we can't infer if it is correct or not.
         assert_snapshot!(
             "no_fix_output",
-            get_fixed_text(
+            get_unsafe_fixed_text(
                 vec!["is_regression <- class(x) == 'lm'",],
                 "class_equals",
                 None
@@ -135,7 +135,7 @@ mod tests {
 
         assert_snapshot!(
             "fix_output",
-            get_fixed_text(
+            get_unsafe_fixed_text(
                 vec![
                     "is_regression <- class(x) == 'lm'",
                     "if (class(x) == 'character') 1",
@@ -225,7 +225,7 @@ mod tests {
 
         assert_snapshot!(
             "identical_class",
-            get_fixed_text(
+            get_unsafe_fixed_text(
                 vec![
                     "if (identical(class(x), 'character')) 1",
                     "if (identical('character', class(x))) 1",
@@ -244,7 +244,7 @@ mod tests {
         // Should detect lint but skip fix when comments are present to avoid destroying them
         assert_snapshot!(
             "no_fix_with_comments",
-            get_fixed_text(
+            get_unsafe_fixed_text(
                 vec![
                     "# leading comment\nif (class(x) == 'foo') 1",
                     "if(\n  class(\n  # comment\nx) == 'foo'\n) 1",

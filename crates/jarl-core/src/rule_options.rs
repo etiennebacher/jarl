@@ -91,13 +91,17 @@ macro_rules! declare_rule_options {
 
 declare_rule_options! {
     base::assignment => ResolvedAssignmentOptions,
+    base::cyclomatic_complexity => ResolvedCyclomaticComplexityOptions,
     base::duplicated_arguments => ResolvedDuplicatedArgumentsOptions,
+    base::function_return => ResolvedFunctionReturnOptions,
     base::if_not_else => ResolvedIfNotElseOptions,
+    base::if_switch => ResolvedIfSwitchOptions,
     base::implicit_assignment => ResolvedImplicitAssignmentOptions,
     base::missing_argument => ResolvedMissingArgumentOptions,
     base::nested_pipe => ResolvedNestedPipeOptions,
     base::pipe_consistency => ResolvedPipeConsistencyOptions,
     base::quotes => ResolvedQuotesOptions,
+    base::too_many_unnamed_arguments => ResolvedTooManyUnnamedArgumentsOptions,
     base::true_false_symbol => ResolvedTrueFalseSymbolOptions,
     base::undesirable_function => ResolvedUndesirableFunctionOptions,
     base::undesirable_operator => ResolvedUndesirableOperatorOptions,

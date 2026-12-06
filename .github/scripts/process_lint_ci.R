@@ -116,9 +116,11 @@ for (i in seq_along(repo_names)) {
   total_deleted <- total_deleted + nrow(deleted_lints)
 
   # Add a category subheader the first time a repo with changes shows up in
-  # that category.
+  # that category. It is attached to the repo block so that truncation below
+  # never leaves an orphan subheader.
+  category_header <- ""
   if (!is.na(category) && !identical(last_printed_category, category)) {
-    body <- c(body, paste0("## ", category, "\n\n"))
+    category_header <- paste0("## ", category, "\n\n")
     last_printed_category <- category
   }
 
@@ -204,6 +206,7 @@ for (i in seq_along(repo_names)) {
   body <- c(
     body,
     paste0(
+      category_header,
       msg_header,
       msg_new_violations,
       msg_old_violations,
@@ -231,5 +234,22 @@ if (length(body) == 0) {
     file = "lint_comparison.md",
     append = TRUE
   )
+  # GitHub rejects comments longer than 65536 characters, which makes the
+  # comment workflow fail. Drop whole repo blocks (to keep the HTML valid) and
+  # leave some margin for the header and the tag added by the comment action.
+  n_kept <- sum(cumsum(nchar(body)) <= 60000)
+  if (n_kept < length(body)) {
+    cat(
+      paste0(
+        "> [!WARNING]\n> The output below was truncated to fit GitHub's ",
+        "comment size limit: results for ",
+        length(body) - n_kept,
+        " repo(s) are not shown.\n\n"
+      ),
+      file = "lint_comparison.md",
+      append = TRUE
+    )
+    body <- head(body, n_kept)
+  }
   cat(paste(body, collapse = ""), file = "lint_comparison.md", append = TRUE)
 }

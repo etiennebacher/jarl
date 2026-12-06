@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/pipe_call/mod.rs
-expression: "get_fixed_text(vec![\"x %>% sum %>% mean() %>% print\", \"x %T>% print\",\n\"x %<>% sort\", \"x %!>% summary\", \"x %>% `+`\", \"x %>% `some function`\",\n\"x %>% caf\\u{e9}\", \"x %>% .\",\n\"# leading\\nx %>% # before function\\n  sum # trailing\",\n\"f(x %>% sum, y %>% mean)\",], \"pipe_call\", None,)"
+expression: "get_fixed_text(vec![\"x %>% sum %>% mean() %>% print\", \"x %T>% print\",\n\"x %<>% sort\", \"x %!>% summary\", \"x %>% `+`\", \"x %>% `some function`\",\n\"x %>% caf\\u{e9}\", \"x %>% .\",\n\"# leading\nx %>% # before function\n  sum # trailing\",\n\"f(x %>% sum, y %>% mean)\",], \"pipe_call\", None,)"
 ---
 OLD:
 ====
