@@ -6,7 +6,7 @@ use biome_rowan::AstNode;
 pub struct FunctionArgument;
 
 /// <!-- docs: start -->
-/// Version added: 0.7.0
+/// Version added: unreleased
 ///
 /// ## What it does
 ///
