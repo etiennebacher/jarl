@@ -5,8 +5,6 @@ use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 use oak_core::syntax_ext::RIdentifierExt;
 
-pub struct FunctionArgument;
-
 /// <!-- docs: start -->
 /// Version added: unreleased
 ///
@@ -41,16 +39,6 @@ pub struct FunctionArgument;
 /// }
 /// ```
 /// <!-- docs: end -->
-impl Violation for FunctionArgument {
-    fn rule(&self) -> Rule {
-        Rule::FunctionArgument
-    }
-
-    fn body(&self) -> String {
-        "Arguments without defaults should come before arguments with defaults.".to_string()
-    }
-}
-
 pub fn function_argument(ast: &RFunctionDefinition) -> anyhow::Result<Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut seen_default = false;
@@ -79,8 +67,19 @@ pub fn function_argument(ast: &RFunctionDefinition) -> anyhow::Result<Vec<Diagno
             continue;
         }
 
+        let name_text = match &name {
+            AnyRParameterName::RIdentifier(identifier) => identifier.name_text(),
+            _ => name.syntax().text_trimmed().to_string(),
+        };
         diagnostics.push(Diagnostic::new(
-            FunctionArgument,
+            ViolationData::new(
+                Rule::FunctionArgument,
+                "Arguments without defaults should come before arguments with defaults."
+                    .to_string(),
+                Some(format!(
+                    "Move `{name_text}` before the arguments with defaults, or give it a default such as `NULL`."
+                )),
+            ),
             name.syntax().text_trimmed_range(),
             Fix::empty(),
         ));

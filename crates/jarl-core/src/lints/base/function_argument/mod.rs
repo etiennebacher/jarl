@@ -59,6 +59,7 @@ mod tests {
         1 | function(x, y = 1, z, w = 2) {}
           |                    - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `z` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -72,12 +73,14 @@ mod tests {
         1 | function(x = NULL, y, z) {}
           |                    - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `y` before the arguments with defaults, or give it a default such as `NULL`.
         warning: function_argument
          --> <test>:1:23
           |
         1 | function(x = NULL, y, z) {}
           |                       - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `z` before the arguments with defaults, or give it a default such as `NULL`.
         Found 2 errors.
         "
         );
@@ -91,6 +94,7 @@ mod tests {
         1 | function(x = 1, ..., y, z = 2) {}
           |                      - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `y` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -104,6 +108,7 @@ mod tests {
         1 | \(x = 1, y) {}
           |          - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `y` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -124,6 +129,7 @@ function(
         5 |   y
           |   - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `y` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -137,12 +143,14 @@ function(
         1 | function(x = 1, `not syntactic`, 数据) {}
           |                 --------------- Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `not syntactic` before the arguments with defaults, or give it a default such as `NULL`.
         warning: function_argument
          --> <test>:1:34
           |
         1 | function(x = 1, `not syntactic`, 数据) {}
           |                                  ---- Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `数据` before the arguments with defaults, or give it a default such as `NULL`.
         Found 2 errors.
         "
         );
@@ -156,12 +164,14 @@ function(
         1 | function(x = 1, y) { function(a = 1, b) {} }
           |                 - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `y` before the arguments with defaults, or give it a default such as `NULL`.
         warning: function_argument
          --> <test>:1:38
           |
         1 | function(x = 1, y) { function(a = 1, b) {} }
           |                                      - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `b` before the arguments with defaults, or give it a default such as `NULL`.
         Found 2 errors.
         "
         );
@@ -175,6 +185,7 @@ function(
         1 | function(x = function(a = 1, b) {}, y = 2) {}
           |                              - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `b` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -188,6 +199,7 @@ function(
         1 | function(x = 1, y) if (missing(y)) 2 else y
           |                 - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `y` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -205,6 +217,7 @@ function(
         1 | f <- function(x, i = 1, value) x
           |                         ----- Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -218,6 +231,7 @@ function(
         1 | `f<-` <- function(x, i = 1, j, value) x
           |                             - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `j` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
         );
@@ -230,12 +244,14 @@ function(
         1 | `f<-` <- function(x, i = 1, value, j) x
           |                             ----- Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
         warning: function_argument
          --> <test>:1:36
           |
         1 | `f<-` <- function(x, i = 1, value, j) x
           |                                    - Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `j` before the arguments with defaults, or give it a default such as `NULL`.
         Found 2 errors.
         "
         );
@@ -249,6 +265,7 @@ function(
         1 | setMethod("f", "A", function(x, i = 1, value) x)
           |                                        ----- Arguments without defaults should come before arguments with defaults.
           |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "#
         );
