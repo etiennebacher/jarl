@@ -1,12 +1,9 @@
-//! Per-file semantic info for jarl lint rules.
+//! Semantic information for jarl's lint rules, computed once per file.
 //!
-//! `SemanticInfo` is computed once over a parsed file and exposes the
-//! information lint rules need to answer "is this definition used?", without
-//! every rule walking oak's `SemanticIndex` themselves.
-//!
-//! Mirrors ruff's `Binding::is_unused()` style: rules ask
-//! `info.is_definition_used(scope, def_id, def)` rather than walking the
-//! semantic index themselves.
+//! Lint rules need to know whether a definition is used. `SemanticInfo`
+//! answers that question, so rules don't have to walk oak's `SemanticIndex`
+//! themselves. A rule calls `info.is_definition_used(scope, def_id)`, in the
+//! same way that ruff's rules call `Binding::is_unused()`.
 
 use std::collections::HashSet;
 
@@ -23,26 +20,30 @@ use oak_semantic::semantic_index::{
     Definition, DefinitionKind, ScopeId, SemanticCallKind, SemanticIndex,
 };
 
-/// Run-wide memo of semantic indices built for `source()` targets, keyed by
-/// absolutized path.
+/// Cache of the semantic indices built for `source()` targets during one run.
+/// The keys are absolute paths.
 ///
-/// Both sides of `source()` handling build the target's index — the resolver
-/// for its exported names, [`SemanticInfo`] for its free uses — and several
-/// files commonly source the same helper, so without sharing the same target
-/// gets re-parsed and re-indexed once per consumer. Cloning shares the
-/// underlying map; every resolver and `SemanticInfo` in one run should hold a
-/// clone of the same cache.
+/// Two parts of jarl build the index of a `source()` target:
+/// - the resolver, to find the names the target defines;
+/// - [`SemanticInfo`], to find the names the target reads.
 ///
-/// Purely a performance layer: cycle handling still runs per source-chain
-/// (the resolver's visited set), so a lookup never changes which names
-/// resolve. One caveat: an index first built under a cycle-truncated chain
-/// view is memoized as-is, so with cyclic `source()` graphs a later consumer
-/// can see that truncated view where a fresh build would not — marginal, and
-/// pinned by the cycle tests.
+/// Several files often source the same helper. Without this cache, jarl would
+/// parse and index that helper once for each of them. Cloning the cache shares
+/// the same map, so every resolver and `SemanticInfo` in a run should hold a
+/// clone of one cache.
 ///
-/// Fix mode rewrites files on disk between iterations, so callers must use a
-/// fresh cache per iteration there (mirroring the `use_cached_index`
-/// invalidation of per-file indices).
+/// The cache only makes jarl faster. It never changes which names resolve,
+/// because cycle detection still runs separately for each `source()` chain
+/// (see the resolver's `visited` set).
+///
+/// There is one exception. In a cyclic `source()` graph, an index can first be
+/// built while the cycle cuts the chain short. The cache stores that truncated
+/// index, and a later file then sees it instead of a full one. This case is
+/// rare, and the cycle tests cover it.
+///
+/// In fix mode, jarl rewrites files on disk between iterations. Callers must
+/// therefore use a new cache for each iteration, just as they stop reusing
+/// per-file indices (`use_cached_index`).
 #[derive(Clone, Default)]
 pub struct SourceIndexCache {
     inner: std::sync::Arc<
@@ -65,10 +66,13 @@ impl SourceIndexCache {
         Self::default()
     }
 
-    /// The cached index for `key` (absolutized), if a build already completed.
-    /// The lock is released before returning, so callers can build and insert
-    /// without deadlocking; two threads racing on the same miss just build it
-    /// twice (deterministically, so last-write-wins is fine).
+    /// Return the cached index for `key` (an absolute path), if one was
+    /// already built.
+    ///
+    /// This releases the lock before it returns, so the caller can build an
+    /// index and insert it without a deadlock. If two threads miss the same
+    /// key at the same time, both build the index. This is fine: both builds
+    /// give the same result, so it doesn't matter which one is stored last.
     pub fn get(&self, key: &std::path::Path) -> Option<std::sync::Arc<SemanticIndex>> {
         self.inner.lock().unwrap().get(key).cloned()
     }
@@ -78,17 +82,20 @@ impl SourceIndexCache {
     }
 }
 
-/// The semantic index of a `source()` target: the memoized one, or a fresh
-/// parse and build memoized on the way out. `key` is the absolutized cache
-/// key, `path` the target as spelled at the call site (what gets read), and
-/// `resolver` supplies the imports resolver the target's own `source()` calls
-/// are followed with.
+/// Return the semantic index of a `source()` target. Use the cached index if
+/// there is one. Otherwise, parse the file, build its index and cache it.
 ///
-/// Both sides of `source()` handling come through here, so a target is parsed
-/// and indexed once. Whether a target should be followed *at all* is not
-/// decided here: that stays with the per-chain visited set in
-/// [`JarlImportsResolver::resolve_source`], and this is only reached for
-/// targets it already let through.
+/// - `key` is the absolute path used as the cache key.
+/// - `path` is the path as written in the `source()` call. This is the path
+///   that is read.
+/// - `resolver` creates the imports resolver that follows the target's own
+///   `source()` calls.
+///
+/// Both parts of `source()` handling call this function, so each target is
+/// parsed and indexed only once. This function doesn't decide whether to
+/// follow a target. [`JarlImportsResolver::resolve_source`] decides that with
+/// its `visited` set, and both callers only reach this function for targets
+/// that it accepted.
 fn source_target_index(
     cache: &SourceIndexCache,
     key: &std::path::Path,
@@ -108,95 +115,121 @@ fn source_target_index(
     Some(index)
 }
 
-/// Per-file semantic info derived from oak's [`SemanticIndex`] plus AST
-/// passes over the syntax tree. Computed once per file; consumed by lints.
+/// Semantic information about one file, used by the lint rules.
+///
+/// It combines oak's [`SemanticIndex`] with extra passes over the syntax
+/// tree. jarl builds it once per file.
 pub struct SemanticInfo<'a> {
     index: &'a SemanticIndex,
-    /// Root syntax node of the analyzed file. Needed to resolve
-    /// `AstPtr` references stored in [`DefinitionKind`] back to nodes.
+    /// The root syntax node of the file. We need it to turn the `AstPtr`
+    /// references stored in [`DefinitionKind`] back into nodes.
     root: RSyntaxNode,
-    /// Shared memo of `source()` target indices for this run.
+    /// The shared cache of `source()` target indices for this run.
     source_cache: SourceIndexCache,
-    /// Assignments sitting inside a short-circuit operand (`cond || (x <- 2)`),
-    /// stored as `(name, assignment range)` and resolved in
-    /// [`Self::precompute_short_circuit_defs`].
+    /// Assignments inside an `||` or `&&` expression, such as
+    /// `cond || (x <- 2)`. Each entry is `(name, assignment range)`.
+    /// [`Self::precompute_short_circuit_defs`] resolves them.
     short_circuit_defs: Vec<(String, TextRange)>,
-    /// Assignments of one name spread over sibling arguments of a call
-    /// (`ifelse(cond, w <- 1, w <- 2)`), stored as `(name, argument range)`
-    /// and resolved in [`Self::precompute_branching_defs`]. These are
-    /// alternatives rather than redefinitions, so none of them is dead.
-    branching_defs: Vec<(String, TextRange)>,
-    /// Every assignment in the file, as `(name, assignment range)`, collected
-    /// by the one descendant walk in [`Self::collect_ast_passes`]. The two
-    /// rules that ask "what does this subtree assign?" — branching arguments
-    /// and short-circuit operands — read this instead of re-walking the
-    /// subtree, which would cost a walk per nesting level. Pushed in
-    /// document order, so [`assignments_in`] can binary-search it.
-    assignments: Vec<(String, TextRange)>,
-    /// Argument ranges of each call taking two or more arguments, tagged with
-    /// a per-call group id. Resolved against `assignments` in
-    /// [`Self::resolve_assignment_groups`].
-    branching_args: Vec<(u32, TextRange)>,
-    /// Ranges of short-circuit expressions (`cond || (x <- 2)`), resolved
-    /// against `assignments` in [`Self::resolve_assignment_groups`].
-    short_circuit_ranges: Vec<TextRange>,
-    /// Ranges re-entered by a loop's back edge, used in
-    /// [`Self::precompute_loop_back_edges`]: the whole statement for
-    /// `while`/`repeat`, only the body for `for`.
-    loop_ranges: Vec<TextRange>,
-    /// Position-aware reads collected by the AST pass — reads oak's index
-    /// doesn't record: string interpolation (`glue("{x}")`, cli markup,
-    /// custom delimiters), lookups by name (`do.call("f", …)`, data.table's
-    /// `..cols`), custom infix operators, and the names a `source()`d file
-    /// reads out of the caller's environment. Stored as `(name, read range)`
-    /// pairs and resolved in [`Self::precompute_positional_uses`]: a read
-    /// resolves to the definition it actually sees, so a *later* same-scope
-    /// reassignment of the name is not kept alive by it.
-    positional_uses: Vec<(String, TextRange)>,
-    /// Ranges holding code that is parsed but never evaluated, so that an
-    /// identifier inside one is neither a definition nor a use.
+    /// Assignments of the same name in different arguments of one call, such
+    /// as `ifelse(cond, w <- 1, w <- 2)`. Each entry is
+    /// `(name, argument range)`. [`Self::precompute_branching_defs`] resolves
+    /// them.
     ///
-    /// Two things land here. Quoting calls oak's effects registry doesn't
-    /// cover (`Quote(…)`, `expression(…)`, `alist(…)`) — `quote()`, `bquote()`
-    /// and `substitute()` are modeled by oak itself, so their arguments never
-    /// enter the index and need no range. And ranges the caller declares
-    /// unevaluated up front (see [`SemanticInfo::build`]), which is how an
-    /// Rmd/Qmd chunk marked `eval = FALSE` is kept out of the analysis.
+    /// The call may evaluate some of these arguments and skip others, so the
+    /// assignments are alternatives, not redefinitions. None of them is dead.
+    branching_defs: Vec<(String, TextRange)>,
+    /// Every assignment in the file, as `(name, assignment range)`, in
+    /// document order. [`Self::collect_ast_passes`] collects them in a single
+    /// walk.
+    ///
+    /// Two checks need to know which names a subtree assigns: the one for
+    /// branching arguments and the one for short-circuit operands. They read
+    /// this list instead of walking the subtree again, which would cost one
+    /// walk per nesting level. Because the list is in document order,
+    /// [`assignments_in`] can use a binary search on it.
+    assignments: Vec<(String, TextRange)>,
+    /// The argument ranges of each call that has two or more arguments.
+    /// Arguments of the same call share a group id.
+    /// [`Self::resolve_assignment_groups`] matches them against
+    /// `assignments`.
+    branching_args: Vec<(u32, TextRange)>,
+    /// Ranges of `||` and `&&` expressions, such as `cond || (x <- 2)`.
+    /// [`Self::resolve_assignment_groups`] matches them against
+    /// `assignments`.
+    short_circuit_ranges: Vec<TextRange>,
+    /// Code that runs again on each iteration of a loop.
+    /// [`Self::precompute_loop_back_edges`] uses these ranges.
+    ///
+    /// For `while` and `repeat`, this is the whole statement, because the
+    /// condition runs on each iteration. For `for`, this is only the body.
+    loop_ranges: Vec<TextRange>,
+    /// Reads that oak's index doesn't record, collected by the AST pass. Each
+    /// entry is `(name, read range)`. They come from:
+    /// - string interpolation (`glue("{x}")`, cli markup, custom delimiters);
+    /// - lookups by name (`do.call("f", …)`, data.table's `..cols`);
+    /// - custom infix operators;
+    /// - names that a `source()`d file reads from the caller's environment.
+    ///
+    /// [`Self::precompute_positional_uses`] resolves each read to the
+    /// definition visible at its position. So a read doesn't keep alive a
+    /// reassignment of the same name that comes later in the same scope.
+    positional_uses: Vec<(String, TextRange)>,
+    /// Code that R parses but never evaluates. An identifier in one of these
+    /// ranges is neither a definition nor a use.
+    ///
+    /// These ranges come from two sources:
+    /// - Quoting calls that oak's effects registry doesn't cover: `Quote(…)`,
+    ///   `expression(…)` and `alist(…)`. Oak handles `quote()`, `bquote()`
+    ///   and `substitute()` itself: their arguments never enter the index, so
+    ///   they need no range here.
+    /// - Ranges that the caller marks as unevaluated (see
+    ///   [`SemanticInfo::build`]). This is how jarl skips an Rmd or Qmd chunk
+    ///   with `eval = FALSE`.
     nse_ranges: Vec<TextRange>,
-    /// Packages this file can reach: attached with `library()`/`require()`,
-    /// listed in DESCRIPTION when linting package code, or named in a
-    /// `pkg::fn()` call. Package-specific idioms (`{x}` interpolation,
-    /// data.table's `..name`) are only honoured when their package is here,
-    /// so a file that never mentions cli doesn't get cli's markup rules.
+    /// Packages that this file can use. A package is available if:
+    /// - the file attaches it with `library()` or `require()`;
+    /// - it is listed in DESCRIPTION, when linting package code;
+    /// - the file calls one of its functions with `pkg::fn()`.
+    ///
+    /// jarl only recognises a package's idioms, such as `{x}` interpolation or
+    /// data.table's `..name`, when that package is available. For example, a
+    /// file that never mentions cli doesn't get cli's markup rules.
     available_packages: HashSet<String>,
-    /// Ranges of formula RHSes (`~ rhs`).
+    /// Ranges of formulas written with `~` as a binary operator, such as
+    /// `y ~ x`.
     formula_ranges: Vec<TextRange>,
-    /// Ranges of expressions evaluated against an environment the call then
-    /// hands back (`within(data, expr)`): a binding created there is part of
-    /// the call's result, not a local temporary.
+    /// Expressions that run in an environment that the call then returns, as
+    /// in `within(data, expr)`. A binding created there becomes part of the
+    /// result. It is not a local temporary.
     returned_env_ranges: Vec<TextRange>,
-    /// Function definitions nested inside a [`Self::returned_env_ranges`]
-    /// entry. Such a function has its own frame, so its locals are ordinary
-    /// temporaries again and stay lintable.
+    /// Function definitions inside a [`Self::returned_env_ranges`] entry. Such
+    /// a function runs in its own frame, so its local variables are ordinary
+    /// temporaries again, and jarl still lints them.
     returned_env_functions: Vec<TextRange>,
-    /// Whether any package providing `{...}` interpolation is in reach.
-    /// Computed once so a file that uses none of them skips the ancestor walk
-    /// [`interpolation_flavor`] does for every string literal.
+    /// Whether any package that provides `{...}` interpolation is available.
+    /// If none is, jarl skips the ancestor walk that [`interpolation_flavor`]
+    /// does for each string literal.
     has_any_interpolation_package: bool,
-    /// Definitions reached by some non-NSE use anywhere in the file. Computed
-    /// from oak's `reaching_definitions`, which resolves both local uses and
-    /// free-variable uses in nested closures (via enclosing snapshots).
+    /// Definitions that some use reaches. [`SemanticInfo::is_definition_used`]
+    /// reads this set.
+    ///
+    /// [`Self::precompute_reaching_uses`] fills it with the uses that oak
+    /// records, including uses of free variables in nested closures. The later
+    /// passes in [`SemanticInfo::build`] add the uses that oak misses.
     reaching_used: HashSet<(ScopeId, DefinitionId)>,
 }
 
 impl<'a> SemanticInfo<'a> {
-    /// Build the info table. Runs the AST pass (collecting synthetic uses,
-    /// interpolation reads, NSE ranges, formula ranges) and then the
-    /// reaching-use precomputation over oak's use-def maps.
+    /// Build the semantic information for one file.
     ///
-    /// `unevaluated` names ranges the caller already knows never run, on top
-    /// of the ones the AST pass finds itself. Callers linting plain R code
-    /// pass nothing; the Rmd/Qmd path passes the chunks marked `eval = FALSE`.
+    /// This first runs the AST pass, which collects extra uses, NSE ranges
+    /// and formula ranges. It then works out which definitions each use
+    /// reaches, from oak's use-def maps.
+    ///
+    /// `unevaluated` lists ranges that the caller already knows never run.
+    /// The AST pass adds its own ranges to these. Callers that lint plain R
+    /// code pass an empty list. The Rmd and Qmd path passes the chunks marked
+    /// `eval = FALSE`.
     pub fn build(
         root: &RSyntaxNode,
         expressions: &[RSyntaxNode],
@@ -205,8 +238,8 @@ impl<'a> SemanticInfo<'a> {
         loaded_packages: &[String],
         unevaluated: &[TextRange],
     ) -> Self {
-        // `pkg::fn()` reaches a package without attaching it, so namespaced
-        // accesses count alongside what the caller resolved from
+        // A `pkg::fn()` call uses a package without attaching it. So we count
+        // these packages too, in addition to the ones the caller found from
         // `library()` calls and DESCRIPTION.
         let mut available_packages: HashSet<String> = loaded_packages.iter().cloned().collect();
         available_packages.extend(
@@ -242,9 +275,9 @@ impl<'a> SemanticInfo<'a> {
         this.collect_sourced_file_uses();
         let scopes: Vec<ScopeId> = this.scope_ids().collect();
         this.precompute_reaching_uses(&scopes);
-        // Before `precompute_positional_uses`, which consumes
-        // `positional_uses`: the back-edge pass reads that list too, since an
-        // interpolation inside a loop is read again on the next iteration.
+        // This must run before `precompute_positional_uses`, which empties
+        // `positional_uses`. The loop pass also reads that list, because an
+        // interpolation inside a loop runs again on the next iteration.
         this.precompute_loop_back_edges(&scopes);
         this.precompute_positional_uses();
         this.precompute_branching_defs();
@@ -256,27 +289,32 @@ impl<'a> SemanticInfo<'a> {
         &self.root
     }
 
-    /// Walk all scopes (root + descendants), in source order with the file
-    /// scope first — the order oak's index guarantees.
+    /// Iterate over all scopes in source order. The file scope comes first.
+    /// Oak's index guarantees this order.
     pub fn scope_ids(&self) -> impl Iterator<Item = ScopeId> + '_ {
         self.index.scope_ids()
     }
 
     // ── High-level queries ────────────────────────────────────────────
 
-    /// True when some use reaches this definition: a read oak's index
-    /// records, a position-aware read the AST pass collected, or a loop back
-    /// edge. Every one of them resolves through the scope chain, so a
-    /// definition is only ever kept alive by a read that could actually see
-    /// it.
+    /// Return `true` if some use reaches this definition. A use can be:
+    /// - a read that oak's index records;
+    /// - a read that the AST pass collected, such as a string interpolation;
+    /// - a read on the next iteration of a loop.
+    ///
+    /// Each of these reads resolves through the scope chain. So only a read
+    /// that can actually see the definition keeps it alive.
     pub fn is_definition_used(&self, scope_id: ScopeId, def_id: DefinitionId) -> bool {
         self.reaching_used.contains(&(scope_id, def_id))
     }
 
-    /// The name range of the last assignment before `range` that defines `name`
-    /// and is reachable at `range`, whether or not it is read in between. This is
-    /// useful for rules that diagnose a later assignment which silently
-    /// overwrites a value the author may have expected to keep using.
+    /// Return the name range of the last assignment of `name` that comes
+    /// before `range` and can reach it. This doesn't check whether the value
+    /// is read in between. `range` must be the range of an assignment of
+    /// `name`; otherwise this returns `None`.
+    ///
+    /// Rules use this to report an assignment that silently overwrites a
+    /// value the author may have wanted to keep.
     pub fn last_assignment_before(&self, name: &str, range: TextRange) -> Option<TextRange> {
         let (scope, current_id) = self.index.scope_ids().find_map(|scope| {
             self.index
@@ -314,9 +352,13 @@ impl<'a> SemanticInfo<'a> {
             .max_by_key(|previous| previous.start())
     }
 
-    /// Assignments in different arms of the same `if` cannot reach one
-    /// another. Other control-flow cases remain conservative: a definition in
-    /// a branch can reach code after the branch, where it may have run.
+    /// Return `false` if `current` and `previous` are in different branches
+    /// of the same `if`, because one can't reach the other. Return `true`
+    /// otherwise.
+    ///
+    /// This stays conservative for other control flow. For example, an
+    /// assignment inside a branch can reach code after the branch, because
+    /// the branch may have run.
     fn assignment_reaches(&self, current: TextRange, previous: TextRange) -> bool {
         self.root
             .descendants()
@@ -351,35 +393,40 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    // ── Low-level predicates (compose for new rules) ──────────────────
+    // ── Low-level predicates (combine them in new rules) ──────────────
 
     pub fn is_in_formula(&self, range: TextRange) -> bool {
         in_any_range(range, &self.formula_ranges)
     }
 
-    /// Whether `package` is reachable from this file, and so whether its
-    /// idioms should be recognised here.
+    /// Return `true` if this file can use `package`. jarl only recognises a
+    /// package's idioms when this is true.
     pub fn package_available(&self, package: &str) -> bool {
         self.available_packages.contains(package)
     }
 
-    /// True when `range` sits in a quoted NSE context (`expression(...)`,
-    /// `alist(...)`, …) where code is captured rather than evaluated, so
-    /// neither an assignment nor a read there touches the live binding. Only
-    /// covers the quoting calls oak's effects registry doesn't model —
-    /// `quote()`/`bquote()`/`substitute()` arguments never enter the index in
-    /// the first place.
+    /// Return `true` if `range` is in code that R captures without running,
+    /// such as the arguments of `expression(...)` or `alist(...)`. An
+    /// assignment or a read there doesn't affect the real binding.
+    ///
+    /// This only covers the quoting calls that oak's effects registry doesn't
+    /// model. The arguments of `quote()`, `bquote()` and `substitute()` never
+    /// enter the index in the first place. It also covers the ranges that the
+    /// caller marked as unevaluated, such as Rmd chunks with `eval = FALSE`.
     pub fn is_in_nse(&self, range: TextRange) -> bool {
         in_any_range(range, &self.nse_ranges)
     }
 
-    /// True when `range` sits in an expression whose assignments *are* the
-    /// enclosing call's return value. `within(data, expr)` evaluates `expr`
-    /// against an environment built from `data` and returns that environment's
-    /// contents, so every binding it creates comes back as a column — the
-    /// point of the call rather than a dead store. `if`/`for` bodies share
-    /// that environment, but a function defined there gets its own frame, so
-    /// its locals are excluded.
+    /// Return `true` if `range` is in an expression whose assignments are the
+    /// result of the enclosing call.
+    ///
+    /// For example, `within(data, expr)` runs `expr` in an environment built
+    /// from `data`, and returns what that environment holds. Each binding
+    /// that `expr` creates comes back as a column. So these bindings are the
+    /// point of the call, not dead stores.
+    ///
+    /// `if` and `for` bodies inside `expr` share that environment. A function
+    /// defined there gets its own frame, so its local variables are excluded.
     pub fn is_in_returned_env(&self, range: TextRange) -> bool {
         in_any_range(range, &self.returned_env_ranges)
             && !in_any_range(range, &self.returned_env_functions)
@@ -423,9 +470,9 @@ impl<'a> SemanticInfo<'a> {
                     self.visit_binary(&bin);
                 }
             }
-            // A `while` condition is re-evaluated on every iteration, so it
-            // belongs to the back edge; a `for` sequence is evaluated once
-            // before the loop starts, so only its body does.
+            // R evaluates a `while` condition on each iteration, so we record
+            // the whole statement. R evaluates a `for` sequence only once,
+            // before the loop starts, so we only record the body.
             RSyntaxKind::R_WHILE_STATEMENT | RSyntaxKind::R_REPEAT_STATEMENT => {
                 self.loop_ranges.push(node.text_trimmed_range());
             }
@@ -442,12 +489,15 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Only reached for `R_IDENTIFIER`: the lexer reserves `R_DOT_DOT_I` for
-    /// `..<digits>` (`..1`), so `..cols` arrives here as a plain identifier.
+    /// Record data.table's `..cols` syntax as a read of `cols`.
+    ///
+    /// Only identifier nodes reach this function. The lexer reserves
+    /// `R_DOT_DOT_I` for `..` followed by digits (`..1`), so `..cols` is a
+    /// plain identifier.
     fn collect_dotdot_identifier(&mut self, node: &RSyntaxNode) {
-        // `dt[, ..cols]` is data.table's "resolve this name in the calling
-        // frame" prefix. Anywhere else `..cols` is just an identifier, and
-        // reading it says nothing about a binding named `cols`.
+        // In `dt[, ..cols]`, the `..` prefix tells data.table to look up
+        // `cols` in the calling frame. Without data.table, `..cols` is an
+        // ordinary identifier, and reading it doesn't read `cols`.
         if !self.package_available("data.table") {
             return;
         }
@@ -462,18 +512,18 @@ impl<'a> SemanticInfo<'a> {
                 .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '.')
         {
             // The lookup happens where `..cols` is written, so it reads the
-            // binding live at that position.
+            // binding visible at that position.
             self.positional_uses
                 .push((stripped.to_string(), node.text_trimmed_range()));
         }
     }
 
     fn collect_string_interpolation(&mut self, node: &RSyntaxNode) {
-        // Only strings passed to an interpolating call are code: `{x}` in
-        // `message("{x}")` is literal text and reads nothing. And the idiom
-        // only applies when the package providing it is in reach, so
+        // A string only contains code when it's passed to an interpolating
+        // call. In `message("{x}")`, `{x}` is literal text and reads nothing.
+        // The package that provides the call must also be available, so
         // `glue("{x}")` in a file that never mentions glue stays literal too.
-        // That last check is cheapest, so it comes first.
+        // The package check is the cheapest, so it comes first.
         if !self.has_any_interpolation_package {
             return;
         }
@@ -486,17 +536,17 @@ impl<'a> SemanticInfo<'a> {
         let Some(content) = string_literal_value(node) else {
             return;
         };
-        // The read happens where the string sits, so identifiers inside it
-        // resolve against the definitions live at this position.
+        // The read happens where the string is, so identifiers in it resolve
+        // to the definitions visible at this position.
         let read_range = node.text_trimmed_range();
         match flavor {
-            // cli's inline markup (`{.field {x}}`) interleaves styling with
-            // interpolation, so cli strings need a markup-aware scan rather
-            // than the plain glue scan.
+            // cli's inline markup (`{.field {x}}`) mixes styling with
+            // interpolation. So cli strings need a scan that understands the
+            // markup, not the plain glue scan.
             InterpolationFlavor::CliMarkup => self.collect_cli_interpolation(&content, read_range),
-            // Scanned with the default glue delimiters; calls that override
-            // them via `.open`/`.close` are handled separately in
-            // `collect_custom_glue_interpolation`.
+            // This scan uses glue's default delimiters.
+            // `collect_custom_glue_interpolation` handles calls that change
+            // them with `.open` and `.close`.
             InterpolationFlavor::Glue => {
                 for segment in scan_interpolation_segments(&content, "{", "}") {
                     self.collect_interpolation_reads(segment, read_range);
@@ -505,14 +555,15 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Collect identifier uses from a cli-formatted string.
+    /// Collect the identifiers that a cli-formatted string reads.
     ///
-    /// cli reuses glue's `{...}` interpolation but adds inline markup spans of
-    /// the form `{.class content}`, where `.class` and the literal `content`
-    /// are styling — not R code — yet any nested `{...}` inside the content is
-    /// still interpolated. So `{.field {x}}` uses `x`, but `{.field x}` does
-    /// not. Markup spans recurse into their content; plain segments are parsed
-    /// as R code.
+    /// cli uses glue's `{...}` interpolation, and adds inline markup of the
+    /// form `{.class content}`. The `.class` and the literal `content` are
+    /// styling, not R code. But a `{...}` nested inside the content is still
+    /// interpolated. So `{.field {x}}` reads `x`, but `{.field x}` doesn't.
+    ///
+    /// This function scans the content of each markup span again,
+    /// recursively. It parses the other segments as R code.
     fn collect_cli_interpolation(&mut self, content: &str, read_range: TextRange) {
         for segment in scan_interpolation_segments(content, "{", "}") {
             if let Some(inner) = cli_markup_content(segment) {
@@ -523,15 +574,18 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// glue-family calls can override the interpolation delimiters with
-    /// `.open` / `.close` (e.g. `glue("<x>", .open = "<", .close = ">")`). The
-    /// default-`{}` scan in [`Self::collect_string_interpolation`] can't see
-    /// those, so when a call sets custom delimiters, rescan its unnamed string
-    /// arguments with them and record the identifiers as positional uses.
+    /// Collect the reads in glue calls that use custom delimiters.
     ///
-    /// Operates on the *unquoted* string contents, not the raw token text: a
-    /// custom delimiter like `(`/`)` would otherwise collide with the
-    /// `r"(...)"` raw-string wrapper.
+    /// glue functions can change the interpolation delimiters with `.open`
+    /// and `.close`, as in `glue("<x>", .open = "<", .close = ">")`.
+    /// [`Self::collect_string_interpolation`] only looks for the default `{}`.
+    /// So when a call sets custom delimiters, this function scans its unnamed
+    /// string arguments again with those delimiters, and records the
+    /// identifiers as positional uses.
+    ///
+    /// It scans the string contents without the quotes, not the raw token
+    /// text. Otherwise, a custom delimiter like `(` or `)` would clash with
+    /// the parentheses of a raw string such as `r"(...)"`.
     fn collect_custom_glue_interpolation(&mut self, call_name: &str, args: &[RArgument]) {
         let Some(package) = glue_interpolation_package(call_name) else {
             return;
@@ -541,8 +595,8 @@ impl<'a> SemanticInfo<'a> {
         }
         let open = named_string_arg(args, ".open");
         let close = named_string_arg(args, ".close");
-        // Nothing to do unless a delimiter is actually customised; the default
-        // case is already covered by `collect_string_interpolation`.
+        // Do nothing unless the call changes a delimiter.
+        // `collect_string_interpolation` already handles the default case.
         if open.is_none() && close.is_none() {
             return;
         }
@@ -572,30 +626,31 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Parse a glue-style `{...}` interpolation as R code and record what it
-    /// reads as position-aware reads at `read_range`.
+    /// Parse the code inside a glue-style `{...}` as R code, and record what
+    /// it reads as positional uses at `read_range`.
     ///
-    /// The snippet is indexed rather than scanned for identifiers, so it gets
-    /// the same treatment as any other code: a member name (`x$a`, `pkg::x`)
-    /// is not a read, and a name the snippet binds itself
-    /// (`{sapply(v, function(a) a)}`) consumes nothing outside it.
+    /// We build a semantic index for the snippet, instead of only looking for
+    /// identifiers. So the snippet is treated like any other code:
+    /// - a member name (`x$a`, `pkg::x`) is not a read;
+    /// - a name that the snippet defines itself, as in
+    ///   `{sapply(v, function(a) a)}`, doesn't read anything outside it.
     fn collect_interpolation_reads(&mut self, src: &str, read_range: TextRange) {
         let parsed = air_r_parser::parse(src, RParserOptions::default());
         if parsed.has_errors() {
             return;
         }
-        // A snippet can't `source()` anything or attach a package, so it has
-        // nothing to resolve.
+        // A snippet can't call `source()` or attach a package, so it needs no
+        // resolver.
         let index = oak_semantic::build_index(&parsed.tree(), oak_semantic::NoopImportsResolver);
         self.positional_uses
             .extend(free_uses(&index).map(|name| (name, read_range)));
     }
 
     fn visit_binary(&mut self, bin: &RBinaryExpression) {
-        // Every assignment is a binary expression, so this pass sees them all
-        // exactly once — no matter how many enclosing calls later ask what a
-        // subtree assigns. Recorded before the operator checks below, which
-        // return early for shapes an assignment can still sit inside.
+        // Every assignment is a binary expression, so this pass sees each one
+        // exactly once, however many enclosing calls later ask what a subtree
+        // assigns. We record it before the operator checks below, because
+        // they can return early.
         let range = bin.syntax().text_trimmed_range();
         if let Some(name) = assignment_lhs_name(bin.syntax()) {
             self.assignments.push((name, range));
@@ -605,41 +660,46 @@ impl<'a> SemanticInfo<'a> {
             return;
         };
         let op_text = op.text_trimmed();
-        // Formulas are `R_BINARY_EXPRESSION` with a `~` operator. Only an `=`
-        // inside a formula is non-standard (it's named-arg syntax, not an
-        // assignment), so the formula range is recorded to suppress those
-        // definitions. Identifier *reads* in a formula still consume bindings:
-        // `X <- 2; lm(1 ~ X)` looks `X` up at evaluation time, so the formula
-        // is deliberately not added to `nse_ranges`.
+        // A formula is a binary expression with the `~` operator. Inside a
+        // formula, `=` is not an assignment: it is the syntax for a named
+        // argument. We record the formula's range so that these `=` aren't
+        // treated as definitions.
+        //
+        // But reads in a formula still use the bindings. In
+        // `X <- 2; lm(1 ~ X)`, R looks up `X` when it evaluates the formula.
+        // So we don't add the formula to `nse_ranges`.
         if op_text == "~" {
             self.formula_ranges.push(bin.syntax().text_trimmed_range());
             return;
         }
 
-        // Custom infix operators (`a %op% b`): oak doesn't model the operator
-        // as a use of the `%op%` binding, so an operator whose only reference
-        // is at a call site would look unused. Record the operator name as a
-        // read at the call site. Only user-defined `%...%` bindings can match;
-        // R's built-in operators have no local definition to keep alive.
+        // Oak doesn't count `a %op% b` as a use of the `%op%` binding. So a
+        // custom operator that is only ever used this way would look unused.
+        // To fix this, we record the operator name as a read at the call
+        // site. Only user-defined `%...%` bindings can match: R's built-in
+        // operators have no local definition to keep alive.
         if op_text.starts_with('%') && op_text.ends_with('%') {
             self.positional_uses
                 .push((op_text.to_string(), op.text_trimmed_range()));
         }
 
-        // Short-circuit operators: `cond || (x <- 2)` may skip the assignment
-        // entirely, so prior defs of `x` should remain alive. Record the
-        // assignment; `precompute_short_circuit_defs` resolves which earlier
-        // definitions it keeps alive. Only `&&` and `||` short-circuit: the
-        // elementwise `&` and `|` always evaluate both operands, so an
-        // assignment inside one is unconditional and kills prior definitions.
+        // `&&` and `||` may skip their right operand. In `cond || (x <- 2)`,
+        // the assignment may never run, so earlier definitions of `x` must
+        // stay alive. We record the expression here, and
+        // `precompute_short_circuit_defs` later finds the earlier definitions
+        // it keeps alive.
+        //
+        // `&` and `|` don't skip anything: they always evaluate both
+        // operands. An assignment inside them always runs, and replaces
+        // earlier definitions.
         if op_text == "||" || op_text == "&&" {
             self.short_circuit_ranges.push(range);
         }
     }
 
-    /// Record this call's argument ranges as one group, for
-    /// [`Self::resolve_assignment_groups`] to inspect. A call needs two
-    /// arguments before any of them can be an alternative to another.
+    /// Record the argument ranges of this call as one group, for
+    /// [`Self::resolve_assignment_groups`]. A call needs at least two
+    /// arguments for one of them to be an alternative to another.
     fn collect_branching_argument_ranges(&mut self, args: &[RArgument]) {
         if args.len() < 2 {
             return;
@@ -664,23 +724,24 @@ impl<'a> SemanticInfo<'a> {
         self.collect_custom_glue_interpolation(&name, &args);
 
         match name.as_str() {
-            // Quoting calls oak's effects registry doesn't cover. (`quote`,
-            // `bquote` and `substitute` are covered: oak drops their quoted
-            // arguments from the index entirely, and walks the sub-expressions
-            // that escape back to evaluation — `bquote`'s `.()` unquote holes,
-            // the symbols `substitute` replaces from its frame — as real uses.)
+            // Quoting calls that oak's effects registry doesn't cover.
             //
-            // Only the quoted `expr` argument is NSE. Any other argument is
-            // evaluated normally, so its identifiers stay real uses.
+            // Oak covers `quote`, `bquote` and `substitute`: it drops their
+            // quoted arguments from the index. It still records the parts
+            // that R evaluates as real uses: the `.()` holes in `bquote`, and
+            // the symbols that `substitute` replaces from its frame.
+            //
+            // Only the quoted `expr` argument is NSE. R evaluates any other
+            // argument normally, so its identifiers stay real uses.
             "Quote" => {
                 let bound = BoundArguments::new(call, &["expr"]);
                 if let Some(expr) = bound.as_ref().and_then(|b| b.get("expr")) {
                     self.nse_ranges.push(expr.syntax().text_trimmed_range());
                 }
             }
-            // `expression(...)` and `alist(...)` quote every argument: their
-            // values are stored unevaluated, so an assignment like
-            // `alist(x <- 1)` is captured code, not a real definition of `x`.
+            // `expression(...)` and `alist(...)` quote every argument: they
+            // store the values without evaluating them. So in `alist(x <- 1)`,
+            // the assignment is captured code, not a real definition of `x`.
             "expression" | "alist" => {
                 for arg in &args {
                     if let Some(value) = arg.value() {
@@ -688,10 +749,10 @@ impl<'a> SemanticInfo<'a> {
                     }
                 }
             }
-            // `within(data, expr)` evaluates `expr` against an environment
-            // made from `data` and returns what that environment holds, so an
-            // assignment there is the call's output. Only the quoted `expr`
-            // argument gets that treatment; `data` is evaluated normally.
+            // `within(data, expr)` evaluates `expr` in an environment built
+            // from `data`, and returns what that environment holds. So an
+            // assignment in `expr` is part of the call's result. Only `expr`
+            // is treated this way: R evaluates `data` normally.
             "within" => {
                 let bound = BoundArguments::new(call, &["data", "expr"]);
                 if let Some(expr) = bound.as_ref().and_then(|b| b.get("expr")) {
@@ -704,8 +765,9 @@ impl<'a> SemanticInfo<'a> {
                     );
                 }
             }
-            // A name looked up at the call site, so it reads the binding live
-            // there just like an identifier would.
+            // These functions look up a function by name, where they are
+            // called. So the string reads the binding visible there, just like
+            // an identifier would.
             "do.call" | "match.fun" | "Recall" | "getFunction" => {
                 if let Some(value) = args.first().and_then(|arg| arg.value())
                     && let Some(s) = string_literal_value(value.syntax())
@@ -718,21 +780,30 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Record the *free* uses of every file this one `source()`s.
+    /// Record the free uses of every file that this file loads with
+    /// `source()`. See [`free_uses`] for what "free" means.
     ///
-    /// The call sites come from oak, which already extracted each `source()`
-    /// path and resolved it to a URL while building the index. Re-detecting
-    /// them here by callee name would skip the gating oak applies: a locally
-    /// shadowed `source` (`source <- function(x) invisible(x)`) is not R's
-    /// `source()` and reads nothing, and a non-literal `local =` argument
-    /// (`source("helper.R", local = new.env())`) runs the target in an
-    /// environment this file's bindings never reach.
+    /// Oak provides the `source()` calls: while building the index, it
+    /// already extracted each path and resolved it to a URL. If we looked for
+    /// `source()` calls by name here instead, we would skip the checks that
+    /// oak applies:
+    /// - A local function named `source`
+    ///   (`source <- function(x) invisible(x)`) is not R's `source()`, and
+    ///   reads nothing.
+    /// - A `local =` argument that isn't a literal
+    ///   (`source("helper.R", local = new.env())`) runs the target in an
+    ///   environment that this file's bindings never reach.
     ///
-    /// `resolved` is `None` when oak could not pin the target down — a
-    /// computed path, a missing or unparseable file, a directory-sourcing
-    /// idiom this resolver doesn't handle, or a target the `source()` chain
-    /// already visited. Skipping those keeps the chain's cycle guard
-    /// authoritative instead of reading the file behind its back.
+    /// `resolved` is `None` when oak couldn't find the target. This happens
+    /// with:
+    /// - a computed path;
+    /// - a missing or unparseable file;
+    /// - a way of sourcing a whole directory that the resolver doesn't
+    ///   support;
+    /// - a target that the `source()` chain already visited.
+    ///
+    /// We skip these targets. Otherwise, we would read files that the chain's
+    /// cycle check rejected.
     fn collect_sourced_file_uses(&mut self) {
         let targets: Vec<(std::path::PathBuf, TextRange)> = self
             .index
@@ -751,29 +822,28 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Build (or reuse) the semantic index of a `source()` target and record
-    /// its *free* uses — reads that no definition inside the target reaches —
-    /// as reads of this file's bindings at `call_range`. R's `source()` runs
-    /// the target in the caller's environment, so a name the sourced script
-    /// reads without binding it first consumes a binding in this file — the
-    /// one live where the `source()` call sits, which is where the script
-    /// runs.
+    /// Record the free uses of a `source()` target as reads of this file's
+    /// bindings at `call_range`. See [`free_uses`] for what "free" means.
     ///
-    /// Going through the index rather than harvesting raw identifiers keeps
-    /// non-reads out: a member name (`df$x`, `pkg::x`) is never a use, and a
-    /// read that reaches the target's own rebind (`x <- 2; print(x)`) stays
-    /// local to the target, so neither keeps a caller binding alive.
+    /// R's `source()` runs the target in the caller's environment. So when the
+    /// sourced script reads a name without defining it first, it reads a
+    /// binding of this file: the one visible at the `source()` call, because
+    /// that is where the script runs.
     ///
-    /// "Free" means *not definitely bound*, not "unbound on every path". A
-    /// target that binds a name only conditionally (`if (cond) x <- 2; x`)
-    /// still reads the caller's binding when the branch isn't taken, so it
-    /// counts as free even though the conditional definition reaches the read.
+    /// We use the target's semantic index, instead of collecting raw
+    /// identifiers. This keeps out things that aren't reads of the caller's
+    /// bindings:
+    /// - a member name (`df$x`, `pkg::x`) is never a use;
+    /// - a read that reaches a definition in the target itself
+    ///   (`x <- 2; print(x)`) stays inside the target.
     fn import_uses_from_sourced_file(&mut self, target: &std::path::Path, call_range: TextRange) {
-        // The resolver built this index while indexing the current file, so
-        // this normally hits the memo; the build is the fallback for a target
-        // that reached us some other way. Its own `source()` chain injects
-        // Import definitions, so a read satisfied by a deeper file doesn't
-        // count as free here (the cross-file pass credits that file instead).
+        // The resolver usually built this index already, while indexing the
+        // current file, so this is normally a cache hit. Building it here is
+        // a fallback for a target that came from somewhere else.
+        //
+        // The target's own `source()` calls add Import definitions to its
+        // index. So a read that a deeper file satisfies doesn't count as free
+        // here. The cross-file pass credits that deeper file instead.
         let Some(index) = source_target_index(&self.source_cache, target, target, |path| {
             JarlImportsResolver::with_cache(path, self.source_cache.clone())
         }) else {
@@ -785,14 +855,15 @@ impl<'a> SemanticInfo<'a> {
 
     // ── Internal: reach / closure analysis ────────────────────────────
 
-    /// Collect every definition reached by a non-NSE use, in every scope.
+    /// Mark every definition that a non-NSE use reaches, in every scope.
     ///
-    /// `reaching_definitions` returns both local reaching definitions and, for
-    /// a free variable in a nested closure, the enclosing-scope definitions
-    /// captured by oak's enclosing snapshots. So a single pass over all uses
-    /// covers in-scope reads and closure captures alike. Uses sitting inside an
-    /// NSE argument (`expression(x)`, …) are skipped: they don't consume a
-    /// binding.
+    /// For a local read, `reaching_definitions` returns the local definitions
+    /// that reach it. For a free variable in a nested closure, it returns the
+    /// definitions in the enclosing scopes that the closure captures. So one
+    /// pass over all uses covers both cases.
+    ///
+    /// We skip uses inside an NSE argument (`expression(x)`, …), because they
+    /// don't read a binding.
     fn precompute_reaching_uses(&mut self, scopes: &[ScopeId]) {
         let index = self.index;
         for &scope_id in scopes {
@@ -807,15 +878,14 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Record a definition reached by a real read as used.
+    /// Mark a definition as used, because a real read reaches it.
     ///
-    /// For the quoting calls oak doesn't model, an NSE assignment
-    /// (`expression(x <- 2)`) is quoted code, not an executed assignment, but
-    /// oak still lets it shadow a prior real definition in its dataflow. So a
-    /// real read after such an assignment resolves to the NSE definition
-    /// instead of the live binding it actually reads. When that happens, walk
-    /// back to the nearest preceding real definition of the same symbol and
-    /// mark it used instead.
+    /// Oak doesn't model some quoting calls, such as `expression()`. In
+    /// `expression(x <- 2)`, the assignment is quoted code that never runs.
+    /// But in oak's dataflow, it still hides an earlier real definition of
+    /// `x`. So a later real read resolves to the quoted definition, instead of
+    /// the binding it actually reads. In that case, we find the closest
+    /// earlier real definition of the same symbol, and mark that one as used.
     fn mark_reaching_definition_used(&mut self, def_scope: ScopeId, def_id: DefinitionId) {
         let def = &self.index.definitions(def_scope)[def_id];
         if !self.is_in_nse(def.range()) {
@@ -827,8 +897,8 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// The nearest definition of `target`'s symbol in `scope` that starts
-    /// before `target` and is not itself an NSE (quoted) assignment.
+    /// Return the closest definition of `target`'s symbol in `scope` that
+    /// starts before `target` and is not in quoted code.
     fn preceding_real_definition(
         &self,
         scope: ScopeId,
@@ -851,28 +921,35 @@ impl<'a> SemanticInfo<'a> {
         best.map(|(id, _)| id)
     }
 
-    /// Model the loop back edge: at the end of an iteration control jumps
-    /// back to the top of the loop, so an assignment inside a loop can be read
-    /// by a use sitting *earlier* in that loop — the condition (`while (x) { x
-    /// <- f() }`) or an earlier body statement (`for (i in is) { g(x); x <-
-    /// h(i) }`). Oak walks the file in textual order and only connects a
-    /// definition to later uses, so those reads are missed.
+    /// Model the jump back to the top of a loop.
     ///
-    /// For every use inside a loop, mark the definitions of the same name that
-    /// sit after it but still inside that loop: those are what the next
-    /// iteration reads. A definition the loop never reads back is left alone,
-    /// so `for (x in 1:3) { y <- x + 1 }` still reports `y`.
+    /// At the end of each iteration, the loop jumps back to its start. So a
+    /// use that comes earlier in the loop can read an assignment from the
+    /// previous iteration. This happens:
+    /// - in the condition: `while (x) { x <- f() }`;
+    /// - in earlier statements of the body:
+    ///   `for (i in is) { g(x); x <- h(i) }`.
     ///
-    /// Covers both kinds of read: the ones oak indexes, and the position-aware
-    /// ones collected by the AST pass. An interpolation is a read like any
-    /// other, so `for (i in 1:3) { print(glue("{x}")); x <- i }` reads `x`
-    /// back on the next iteration too.
+    /// Oak reads the file from top to bottom, and only links a definition to
+    /// the uses that come after it. So it misses these reads.
+    ///
+    /// For each use inside a loop, we mark the definitions of the same name
+    /// that come after the use but are still inside the loop. These are what
+    /// the next iteration reads. We don't mark a definition that the loop
+    /// never reads again. So `for (x in 1:3) { y <- x + 1 }` still reports
+    /// `y`.
+    ///
+    /// This covers both kinds of reads: the ones in oak's index, and the
+    /// positional ones from the AST pass. An interpolation is a read like any
+    /// other. So in `for (i in 1:3) { print(glue("{x}")); x <- i }`, the next
+    /// iteration reads `x` too.
     fn precompute_loop_back_edges(&mut self, scopes: &[ScopeId]) {
         if self.loop_ranges.is_empty() {
             return;
         }
         let index = self.index;
-        // Collect first: marking borrows `self` mutably.
+        // Collect the back edges first, because marking them needs a mutable
+        // `self`.
         let mut back_edges: Vec<(String, ScopeId, TextSize, TextRange)> = Vec::new();
         for &scope_id in scopes {
             let symbols = index.symbols(scope_id);
@@ -884,19 +961,19 @@ impl<'a> SemanticInfo<'a> {
                 self.queue_back_edges(&mut back_edges, name, scope_id, u.range());
             }
         }
-        // Interpolation reads never enter oak's use list — they're resolved
-        // from `positional_uses`, which only ever looks backwards from the
-        // read — so the back edge has to be queued for them here.
+        // Interpolation reads are not in oak's list of uses.
+        // `precompute_positional_uses` resolves them later, but it only looks
+        // at definitions before the read. So we add their back edges here.
         for (name, read_range) in &self.positional_uses {
             let (read_scope, _) = index.scope_at(read_range.start());
             self.queue_back_edges(&mut back_edges, name, read_scope, *read_range);
         }
         for (name, scope_id, pos, loop_range) in back_edges {
             self.mark_lookup(&name, scope_id, |def, _| {
-                // What the next iteration reads: the definitions following the
-                // use but still inside the loop. Those preceding it are what
-                // the first iteration reads — they bind the name without the
-                // back edge marking them.
+                // The next iteration reads the definitions that come after the
+                // use and are still inside the loop. The first iteration reads
+                // the definitions before the use. These define the name, but
+                // the back edge doesn't mark them.
                 let back_edge =
                     def.range().start() >= pos && loop_range.contains_range(def.range());
                 (back_edge || def.range().start() < pos, back_edge)
@@ -904,9 +981,9 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Queue one back edge per loop enclosing a read of `name` at `range`.
-    /// Nested loops: the back edge of every enclosing loop can feed the read,
-    /// so all the loops it sits in count.
+    /// Add one back edge for each loop that contains the read of `name` at
+    /// `range`. With nested loops, each enclosing loop can jump back to the
+    /// read, so all of them count.
     fn queue_back_edges(
         &self,
         queue: &mut Vec<(String, ScopeId, TextSize, TextRange)>,
@@ -923,27 +1000,31 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Turn the ranges the AST pass recorded into the `(name, range)` pairs
-    /// the precompute steps consume, by looking up what each range assigns
-    /// rather than walking it.
+    /// Turn the ranges recorded by the AST pass into the `(name, range)` pairs
+    /// that the later steps use. This looks up what each range assigns in
+    /// `assignments`, instead of walking the range again.
     ///
-    /// Branching arguments: arguments are promises, so a call can evaluate one
-    /// and not the others — `ifelse(cond, w <- 1, w <- 2)` and `switch(x, a =
-    /// w <- 1, b = w <- 2)` are branches, not a sequence. Oak walks the
-    /// arguments linearly, so the later assignment shadows the earlier one and
-    /// a later read of `w` only keeps the last branch alive. Workaround: when
-    /// the same symbol is assigned in two or more sibling arguments, they are
-    /// alternatives rather than redefinitions, so none of them is dead. Kept
-    /// per argument range so the exemption covers exactly those assignments
-    /// and not every binding of that name in the file. Keyed on the argument
-    /// structure rather than on a list of callee names, so user-defined
-    /// branching wrappers get the same treatment. Repeated assignments
-    /// *within* one argument (`f({w <- 1; w <- 2})`) really are sequential and
-    /// stay lintable, which is why an argument counts at most once per name.
+    /// **Branching arguments.** R evaluates arguments lazily, so a call can
+    /// evaluate one argument and skip others. In
+    /// `ifelse(cond, w <- 1, w <- 2)` and `switch(x, a = w <- 1, b = w <- 2)`,
+    /// the assignments are branches, not a sequence. But oak reads the
+    /// arguments in order. So the second assignment hides the first one, and
+    /// a later read of `w` only keeps the last branch alive.
     ///
-    /// Short-circuit operands: `cond || (x <- 2)` may skip the assignment
-    /// entirely, so every assignment inside the operand is recorded for
-    /// [`Self::precompute_short_circuit_defs`] to resolve.
+    /// To work around this, when two or more arguments of one call assign the
+    /// same name, we treat these assignments as alternatives. None of them is
+    /// dead. We store the argument ranges, so this only exempts these
+    /// assignments, not every binding of the name in the file. We detect this
+    /// from the arguments themselves, not from a list of function names. So
+    /// user-defined functions that branch are covered too.
+    ///
+    /// Assignments repeated inside one argument (`f({w <- 1; w <- 2})`) really
+    /// do run in sequence, so jarl still reports them. This is why an argument
+    /// counts at most once for each name.
+    ///
+    /// **Short-circuit operands.** In `cond || (x <- 2)`, the assignment may
+    /// not run. We record every assignment inside the expression, for
+    /// [`Self::precompute_short_circuit_defs`].
     fn resolve_assignment_groups(&mut self) {
         let assignments = std::mem::take(&mut self.assignments);
         for range in std::mem::take(&mut self.short_circuit_ranges) {
@@ -955,24 +1036,25 @@ impl<'a> SemanticInfo<'a> {
 
         let branching_args = std::mem::take(&mut self.branching_args);
         for group in branching_args.chunk_by(|(a, _), (b, _)| a == b) {
-            // The sibling argument ranges assigning each name. Borrowed from
-            // `assignments`, so matching a name costs no allocation.
+            // For each name, the ranges of the arguments that assign it. The
+            // names are borrowed from `assignments`, so looking up a name
+            // doesn't allocate.
             let mut assigning_args: std::collections::HashMap<&str, Vec<TextRange>> =
                 std::collections::HashMap::new();
             for (_, arg_range) in group {
                 for (name, _) in assignments_in(&assignments, *arg_range) {
                     let ranges = assigning_args.entry(name.as_str()).or_default();
-                    // Arguments are visited in order, so a repeat of the same
-                    // range is this argument assigning the name twice.
+                    // We visit arguments in order. So if the range is the same
+                    // as the last one, this argument assigns the name again.
                     if ranges.last() != Some(arg_range) {
                         ranges.push(*arg_range);
                     }
                 }
             }
             for (name, ranges) in assigning_args {
-                // One argument assigning the name is an ordinary definition;
-                // it takes a sibling argument assigning it too for them to be
-                // alternatives.
+                // If only one argument assigns the name, it's an ordinary
+                // definition. They are only alternatives if two or more
+                // arguments assign the name.
                 if ranges.len() < 2 {
                     continue;
                 }
@@ -982,10 +1064,10 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Keep the assignments a call spreads over sibling arguments alive (see
-    /// [`Self::resolve_assignment_groups`]). Only definitions
-    /// sitting inside one of those arguments are exempt, so an unrelated
-    /// binding of the same name elsewhere in the file is still reported.
+    /// Keep alive the assignments that a call spreads over several arguments
+    /// (see [`Self::resolve_assignment_groups`]). Only the definitions inside
+    /// those arguments are exempt. A binding of the same name elsewhere in
+    /// the file is still reported.
     fn precompute_branching_defs(&mut self) {
         let defs = std::mem::take(&mut self.branching_defs);
         for (name, range) in &defs {
@@ -993,9 +1075,8 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Mark every definition of `name` sitting inside `range` as used. The
-    /// range decides on its own which scope is meant, so an assignment nested
-    /// in a closure inside that range counts too.
+    /// Mark every definition of `name` inside `range` as used, in any scope.
+    /// So an assignment in a closure inside the range counts too.
     fn mark_definitions_in_range(&mut self, name: &str, range: TextRange) {
         let index = self.index;
         let mut marked: Vec<(ScopeId, DefinitionId)> = Vec::new();
@@ -1016,17 +1097,20 @@ impl<'a> SemanticInfo<'a> {
         self.reaching_used.extend(marked);
     }
 
-    /// Model a short-circuit operand not running: a read after `cond || (x <-
-    /// 2)` may still see whatever `x` was bound to before it. Oak walks
-    /// linearly and resolves that read to the conditional definition only, so
-    /// when the conditional definition turns out to be read, mark the earlier
-    /// definitions the read may reach instead — exactly the ones a position-
-    /// aware read sitting at the assignment would consume.
+    /// Model a short-circuit operand that doesn't run.
     ///
-    /// A conditional definition nothing ever reads keeps no one alive, so
-    /// `if (cond && (y <- 1) > 2)` still reports `y`. Runs last: the read that
-    /// justifies it may itself be an interpolation resolved by
-    /// [`Self::precompute_positional_uses`].
+    /// After `cond || (x <- 2)`, a read of `x` may still see the value that
+    /// `x` had before. Oak reads the code in order, and resolves that read to
+    /// the conditional definition only. So when some read reaches the
+    /// conditional definition, we also mark the earlier definitions that the
+    /// read may reach. These are exactly the definitions that a positional
+    /// read at the assignment would mark.
+    ///
+    /// If nothing reads the conditional definition, it keeps nothing alive.
+    /// So `if (cond && (y <- 1) > 2)` still reports `y`.
+    ///
+    /// This runs last, because the read that justifies it may be an
+    /// interpolation, which [`Self::precompute_positional_uses`] resolves.
     fn precompute_short_circuit_defs(&mut self) {
         let defs = std::mem::take(&mut self.short_circuit_defs);
         for (name, range) in &defs {
@@ -1036,8 +1120,8 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// True when the assignment of `name` spanning `range` produces a
-    /// definition that some use reaches.
+    /// Return `true` if some use reaches the definition created by the
+    /// assignment of `name` at `range`.
     fn short_circuit_def_is_used(&self, name: &str, range: TextRange) -> bool {
         let index = self.index;
         let (scope, _) = index.scope_at(range.start());
@@ -1051,10 +1135,12 @@ impl<'a> SemanticInfo<'a> {
         })
     }
 
-    /// Resolve each position-aware read (interpolation) to the definition(s)
-    /// it uses and record them in `reaching_used`, mirroring the real-use
-    /// pass. Runs after the AST pass so the NSE ranges it consults are
-    /// already collected.
+    /// Resolve each positional read, such as an interpolation, to the
+    /// definitions it uses, and add them to `reaching_used`. This does for
+    /// positional reads what [`Self::precompute_reaching_uses`] does for
+    /// oak's uses.
+    ///
+    /// It runs after the AST pass, so the NSE ranges it checks are complete.
     fn precompute_positional_uses(&mut self) {
         let uses = std::mem::take(&mut self.positional_uses);
         for (name, read_range) in &uses {
@@ -1062,21 +1148,21 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Mark the definition(s) a position-aware read of `name` at `pos`
-    /// resolves to.
+    /// Mark the definitions that a positional read of `name` at `pos` resolves
+    /// to.
     ///
-    /// These reads are position-aware, so — unlike a blanket "name is used"
-    /// marker — a *later* same-scope reassignment of the name isn't kept
-    /// alive. Walk outward from the reading scope to the scope that binds
+    /// Unlike a general "this name is used" flag, a positional read doesn't
+    /// keep alive a later reassignment of the name in the same scope. We walk
+    /// outward from the scope of the read, until we find a scope that defines
     /// `name` before the read:
-    /// - in the reading scope itself, mark every definition that precedes the
-    ///   read: more than one can reach it through branching control flow (e.g.
-    ///   an `if`/`else` assigning in both arms), but a later reassignment is
-    ///   excluded so it stays reported. If no definition precedes the read,
-    ///   the read falls through to the enclosing scope, so keep walking;
-    /// - in an enclosing scope, the read is a closure capture evaluated
-    ///   later, so textual order is irrelevant and every definition of the
-    ///   name there is kept alive.
+    /// - In the scope of the read, we mark every definition that comes before
+    ///   the read. Several can reach it through branches, for example an
+    ///   `if`/`else` that assigns in both arms. A later reassignment is
+    ///   excluded, so jarl still reports it. If no definition comes before the
+    ///   read, R looks in the enclosing scope, so we keep walking.
+    /// - In an enclosing scope, the read is a closure capture that runs later.
+    ///   So the order in the file doesn't matter, and we keep every definition
+    ///   of the name in that scope alive.
     fn mark_positional_use(&mut self, name: &str, pos: TextSize) {
         let (read_scope, _) = self.index.scope_at(pos);
         self.mark_lookup(name, read_scope, |def, captured| {
@@ -1085,19 +1171,22 @@ impl<'a> SemanticInfo<'a> {
         });
     }
 
-    /// Walk outward from `scope` like an ordinary lookup and mark the
-    /// definitions of `name` that a read there consumes.
+    /// Walk outward from `scope`, like a normal name lookup, and mark the
+    /// definitions of `name` that a read in `scope` uses.
     ///
-    /// `classify` sees every non-NSE definition of `name` in the scope being
-    /// examined, plus whether that scope encloses the reading one, and answers
-    /// two things: does the definition make this scope the one binding `name`,
-    /// and does the read reach it. The two come apart for a loop back edge,
-    /// where a definition preceding the read binds the name — it is what the
-    /// first iteration reads — without being read back on the next one. The
-    /// walk still stops at such a scope, since an outer definition of the same
-    /// name is shadowed either way; a scope that merely *mentions* `name`
-    /// without binding it doesn't stop it, so it continues to the scope whose
-    /// binding the read actually consumes.
+    /// `classify` is called for each non-NSE definition of `name` in the
+    /// scope being checked. Its second argument says whether that scope
+    /// encloses the scope of the read. It returns two booleans:
+    /// - whether the definition means that this scope defines `name`;
+    /// - whether the read reaches the definition.
+    ///
+    /// These two can differ for a loop back edge. A definition before the read
+    /// defines the name, because the first iteration reads it. But the next
+    /// iteration doesn't read it again.
+    ///
+    /// The walk stops at the first scope that defines `name`, because that
+    /// definition hides any outer definition of the same name. A scope that
+    /// only mentions `name` without defining it doesn't stop the walk.
     fn mark_lookup(
         &mut self,
         name: &str,
@@ -1132,13 +1221,13 @@ impl<'a> SemanticInfo<'a> {
     }
 }
 
-// ── Free helpers (also used by rule policy) ──────────────────────────────
+// ── Helper functions (some are also used by jarl-core) ───────────────────
 
-/// The assignments sitting inside `range`.
+/// Return the assignments inside `range`.
 ///
-/// `assignments` is in document order — the AST pass pushes them as it walks —
-/// so every candidate sits in one contiguous run and the start of that run can
-/// be found without scanning the whole list.
+/// `assignments` is in document order, because the AST pass adds them as it
+/// walks the tree. So the matching assignments form one contiguous run, and we
+/// can find its start with a binary search instead of scanning the whole list.
 fn assignments_in(
     assignments: &[(String, TextRange)],
     range: TextRange,
@@ -1150,13 +1239,13 @@ fn assignments_in(
         .filter(move |(_, assigned)| range.contains_range(*assigned))
 }
 
-/// The names `index` reads without binding them first — the reads that consume
-/// a binding from outside the indexed code.
+/// Return the names that `index` reads without defining them first. These
+/// reads use a binding from outside the indexed code.
 ///
-/// "Free" means *not definitely bound*, not "unbound on every path": code that
-/// binds a name only conditionally (`if (cond) x <- 2; x`) still reads the
-/// outer binding when the branch isn't taken, so it counts as free even though
-/// the conditional definition reaches the read.
+/// "Free" means "not always defined before the read", not "never defined". If
+/// the code defines a name only in some cases (`if (cond) x <- 2; x`), the
+/// read uses the outer binding when the branch doesn't run. So it counts as
+/// free, even though the conditional definition reaches the read.
 fn free_uses(index: &SemanticIndex) -> impl Iterator<Item = String> {
     let mut names = Vec::new();
     for scope in index.scope_ids() {
@@ -1174,13 +1263,15 @@ fn in_any_range(target: TextRange, ranges: &[TextRange]) -> bool {
     ranges.iter().any(|r| r.contains_range(target))
 }
 
-/// Extract glue-style interpolation segments delimited by `open`/`close`.
-/// Doubled delimiters (`{{`/`}}` for the default case) are glue escapes and
-/// are skipped. Nested delimiters are tracked so `{f({x})}` yields the whole
-/// inner expression — except when `open == close` (e.g. `.open`/`.close`
-/// both `|`), where the delimiters are indistinguishable so nesting is
-/// impossible and the first delimiter after an opener always closes it.
-/// Returns the source slices between the outermost delimiter pairs.
+/// Return the code between each outermost pair of `open` and `close`
+/// delimiters, as glue would interpolate it.
+///
+/// - Doubled delimiters (`{{` and `}}` by default) are glue's escapes for
+///   literal characters, so we skip them.
+/// - We track nested delimiters, so `{f({x})}` returns the whole `f({x})`.
+/// - If `open` and `close` are the same (for example both `|`), we can't tell
+///   them apart, so nesting is impossible. The first delimiter after an
+///   opening one always closes it.
 fn scan_interpolation_segments<'t>(text: &'t str, open: &str, close: &str) -> Vec<&'t str> {
     let mut segments = Vec::new();
     if open.is_empty() || close.is_empty() {
@@ -1191,7 +1282,7 @@ fn scan_interpolation_segments<'t>(text: &'t str, open: &str, close: &str) -> Ve
     let mut i = 0;
     while i < text.len() {
         let slice = &text[i..];
-        // Doubled delimiters are glue escape sequences for literal characters.
+        // Doubled delimiters are glue's escapes for literal characters.
         if slice.starts_with(&escaped_open) {
             i += escaped_open.len();
             continue;
@@ -1206,8 +1297,9 @@ fn scan_interpolation_segments<'t>(text: &'t str, open: &str, close: &str) -> Ve
             let mut end = start;
             while end < text.len() && depth > 0 {
                 let rest = &text[end..];
-                // When `open == close` a delimiter can only close the current
-                // segment; treating it as a nested opener would never balance.
+                // When `open == close`, a delimiter can only close the current
+                // segment. If we treated it as a nested opening delimiter, the
+                // count would never get back to zero.
                 if open != close && rest.starts_with(open) {
                     depth += 1;
                     end += open.len();
@@ -1223,7 +1315,7 @@ fn scan_interpolation_segments<'t>(text: &'t str, open: &str, close: &str) -> Ve
             if depth == 0 && end > start {
                 segments.push(&text[start..end]);
             }
-            // Skip past the closing delimiter (`end` points at its start).
+            // Skip the closing delimiter. `end` points to its start.
             i = end + close.len();
         } else {
             i += next_char_len(text, i);
@@ -1232,18 +1324,20 @@ fn scan_interpolation_segments<'t>(text: &'t str, open: &str, close: &str) -> Ve
     segments
 }
 
-/// Byte length of the UTF-8 character starting at `i` (which must be a char
-/// boundary). Used to advance scanning without splitting multi-byte chars.
+/// Return the length in bytes of the UTF-8 character that starts at `i`. `i`
+/// must be on a character boundary. We use this to move forward without
+/// splitting a multi-byte character.
 fn next_char_len(text: &str, i: usize) -> usize {
     text[i..].chars().next().map_or(1, |c| c.len_utf8())
 }
 
-/// Unquoted contents of a named string-literal argument (e.g. `.open = "<"`),
-/// or `None` if absent or not a string literal.
+/// Return the contents, without quotes, of the string passed to the argument
+/// `name`, as in `.open = "<"`. Return `None` if the argument is missing or is
+/// not a string literal.
 ///
-/// Matched by name only, rather than through oak's `bind_arguments`: the glue
-/// delimiters this reads sit *after* `...` in glue's signature, and oak's
-/// formals stop at the dots because R matches everything past them by name.
+/// We match the argument by name only, without oak's `bind_arguments`. The
+/// glue delimiters come after `...` in glue's signature. Oak's list of formals
+/// stops at `...`, because R matches all later arguments by name only.
 fn named_string_arg(args: &[RArgument], name: &str) -> Option<String> {
     let value = args
         .iter()
@@ -1256,9 +1350,9 @@ fn named_string_arg(args: &[RArgument], name: &str) -> Option<String> {
     string_literal_value(node)
 }
 
-/// Packages whose functions interpolate `{...}` in their string arguments.
-/// Kept in sync with [`glue_interpolation_package`] and
-/// [`is_cli_markup_function`], which decide *which* of them applies.
+/// Packages with functions that interpolate `{...}` in their string arguments.
+/// Keep this list in sync with [`glue_interpolation_package`] and
+/// [`is_cli_markup_function`], which decide which package applies.
 const INTERPOLATION_PACKAGES: &[&str] = &["glue", "stringr", "cli"];
 
 /// The interpolation dialect a string literal is written in.
@@ -1270,11 +1364,13 @@ enum InterpolationFlavor {
     CliMarkup,
 }
 
-/// The interpolation dialect applying to `node` and the package providing it,
-/// or `None` when no enclosing call interpolates its arguments — a string is
-/// only code when it is handed to a glue, stringr or cli function. Walks all
-/// ancestors (not just the immediate call) so message strings nested in a
-/// `c(...)` bullets vector still count.
+/// Return the interpolation style that applies to `node`, and the package
+/// that provides it. Return `None` if no enclosing call interpolates its
+/// arguments: a string is only code when it is passed to a glue, stringr or
+/// cli function.
+///
+/// This checks all enclosing calls, not only the closest one. So a message
+/// string inside a `c(...)` vector of bullets still counts.
 fn interpolation_flavor(node: &RSyntaxNode) -> Option<(InterpolationFlavor, &'static str)> {
     node.ancestors()
         .filter_map(|ancestor| ancestor.cast::<RCall>())
@@ -1287,12 +1383,14 @@ fn interpolation_flavor(node: &RSyntaxNode) -> Option<(InterpolationFlavor, &'st
         })
 }
 
-/// The package providing `name` if it glue-interpolates its string arguments,
-/// `None` otherwise. Covers glue and stringr, excluding the non-interpolating
-/// helpers of both (`as_glue`, `glue_collapse`, `str_c`, …). `str_interp()`
-/// uses `${...}` rather than `{...}`, but scanning for `{`/`}` still finds its
-/// expressions. Namespaced calls (`glue::glue`) resolve to the bare name via
-/// [`call_name`].
+/// Return the package that provides `name`, if `name` interpolates its string
+/// arguments the way glue does. Return `None` otherwise.
+///
+/// This covers glue and stringr, but not their helpers that don't interpolate
+/// (`as_glue`, `glue_collapse`, `str_c`, …). `str_interp()` uses `${...}`
+/// instead of `{...}`, but scanning for `{` and `}` still finds its
+/// expressions. [`call_name`] turns namespaced calls such as `glue::glue` into
+/// the bare name.
 fn glue_interpolation_package(name: &str) -> Option<&'static str> {
     match name {
         "glue" | "glue_data" | "glue_col" | "glue_data_col" | "glue_safe" | "glue_data_safe"
@@ -1302,10 +1400,10 @@ fn glue_interpolation_package(name: &str) -> Option<&'static str> {
     }
 }
 
-/// cli functions that glue-interpolate their text arguments with inline markup.
-/// Excludes non-interpolating ones (`cli_verbatim`, `cli_code`,
-/// `cli_bullets_raw`). Namespaced calls (`cli::cli_abort`) resolve to the bare
-/// name via [`call_name`].
+/// Return `true` for cli functions that interpolate their text arguments with
+/// inline markup. Functions that don't interpolate (`cli_verbatim`,
+/// `cli_code`, `cli_bullets_raw`) are not included. [`call_name`] turns
+/// namespaced calls such as `cli::cli_abort` into the bare name.
 fn is_cli_markup_function(name: &str) -> bool {
     matches!(
         name,
@@ -1336,10 +1434,10 @@ fn is_cli_markup_function(name: &str) -> bool {
     )
 }
 
-/// If `segment` is a cli inline-markup span (`.class content`), return the
-/// `content` part, which is itself glue-interpolated. The leading `.class` and
-/// any literal text are styling, not R code. Returns `None` for plain
-/// interpolation segments (`x`, `mean(x)`, `.x` with no following space).
+/// If `segment` is a cli inline markup span (`.class content`), return its
+/// `content`, which is also interpolated. The `.class` and any literal text
+/// are styling, not R code. Return `None` for plain interpolation segments,
+/// such as `x`, `mean(x)`, or `.x` without a space after it.
 fn cli_markup_content(segment: &str) -> Option<&str> {
     let rest = segment.strip_prefix('.')?;
     let class_len = rest
@@ -1348,16 +1446,18 @@ fn cli_markup_content(segment: &str) -> Option<&str> {
     if class_len == 0 {
         return None;
     }
-    // A markup span separates the class from its content with whitespace.
+    // A markup span has whitespace between the class and its content.
     let after_class = rest[class_len..].strip_prefix(|c: char| c.is_whitespace())?;
     Some(after_class.trim_start())
 }
 
-/// The name of the called function for a bare (`f()`) or namespaced
-/// (`pkg::f()`) callee, unquoted in both cases. `None` for a computed callee.
+/// Return the name of the called function, for a bare call (`f()`) or a
+/// namespaced call (`pkg::f()`). Any backticks around the name are removed.
+/// Return `None` if the function is computed.
 ///
-/// jarl-core has its own `get_function_name` doing the same job; the two can't
-/// share one, since jarl-core depends on this crate and not the reverse.
+/// jarl-core has its own `get_function_name` that does the same thing. They
+/// can't share one function, because jarl-core depends on this crate, not the
+/// other way round.
 fn call_name(call: &RCall) -> Option<String> {
     match call.function().ok()? {
         AnyRExpression::RIdentifier(ident) => Some(ident.name_text()),
@@ -1366,9 +1466,9 @@ fn call_name(call: &RCall) -> Option<String> {
     }
 }
 
-/// The call's arguments, in call order. Plain syntax handles: names and values
-/// are only materialised by the callers that look at them, which matters
-/// because this runs for every call node in the file.
+/// Return the call's arguments, in order, as plain syntax nodes. Only the
+/// callers that need the names and values extract them. This matters because
+/// this function runs for every call in the file.
 fn call_args(call: &RCall) -> Vec<RArgument> {
     let Ok(arguments) = call.arguments() else {
         return Vec::new();
@@ -1376,7 +1476,7 @@ fn call_args(call: &RCall) -> Vec<RArgument> {
     arguments.items().iter().flatten().collect()
 }
 
-/// Whether `arg` is written as `name = value`.
+/// Return `true` if `arg` is written as `name = value`.
 fn argument_name_is(arg: &RArgument, name: &str) -> bool {
     arg.name_clause()
         .and_then(|clause| clause.name().ok())
@@ -1394,16 +1494,16 @@ fn string_literal_value(node: &RSyntaxNode) -> Option<String> {
         .map(|t| t.text().to_string())
 }
 
-/// True if the value assigned by this binary assignment is a function
-/// definition, following chained assignments (`x <- y <- function() {}`) down
-/// to the innermost value so every name in the chain is treated as a function
-/// binding.
+/// Return `true` if the value of this assignment is a function definition.
+///
+/// For chained assignments (`x <- y <- function() {}`), this follows the chain
+/// to the innermost value. So every name in the chain counts as a function.
 pub fn assignment_rhs_is_function_def(bin: &RBinaryExpression) -> bool {
     for child in bin.syntax().children() {
         match child.kind() {
             RSyntaxKind::R_FUNCTION_DEFINITION => return true,
-            // The value is itself an assignment (`x <- y <- function() {}`), so
-            // follow the chain down to its own value.
+            // The value is itself an assignment, as in
+            // `x <- y <- function() {}`. Follow the chain to its value.
             RSyntaxKind::R_BINARY_EXPRESSION => {
                 if let Some(inner) = child.cast::<RBinaryExpression>()
                     && assignment_lhs_name(inner.syntax()).is_some()
@@ -1418,8 +1518,9 @@ pub fn assignment_rhs_is_function_def(bin: &RBinaryExpression) -> bool {
     false
 }
 
-/// True if the LHS of a binary assignment is anything other than a bare
-/// identifier (e.g. `names(x)`, `x[1]`, `x$a`).
+/// Return `true` if the target of this assignment is not a plain identifier,
+/// for example `names(x)`, `x[1]` or `x$a`. The target is the left side of
+/// `<-` and the right side of `->`.
 pub fn assignment_lhs_is_complex(bin: &RBinaryExpression) -> bool {
     let Ok(op) = bin.operator() else {
         return false;
@@ -1435,7 +1536,12 @@ pub fn assignment_lhs_is_complex(bin: &RBinaryExpression) -> bool {
     }
 }
 
-/// The text range of the bare-identifier LHS of an assignment, if any.
+/// Return the range of the name that `def` defines. Rules report the
+/// definition at this range.
+///
+/// For an assignment, this is the target, if it is a plain identifier. Return
+/// `None` for imports, and for assignments to anything other than a plain
+/// identifier.
 pub fn lhs_range_for_definition(def: &Definition, root: &RSyntaxNode) -> Option<TextRange> {
     let bin = match def.kind() {
         DefinitionKind::Assignment(ptr) | DefinitionKind::SuperAssignment(ptr) => ptr.to_node(root),
@@ -1443,8 +1549,8 @@ pub fn lhs_range_for_definition(def: &Definition, root: &RSyntaxNode) -> Option<
             return Some(def.range());
         }
         DefinitionKind::Import { .. } => return None,
-        // A call-created binding (`assign("x", …)`, `x %<>% f()`): the name
-        // expression is the goto/report anchor.
+        // A binding created by a call (`assign("x", …)`) or an operator
+        // (`x %<>% f()`). Report it at the name expression.
         DefinitionKind::Assign { name, .. } => {
             return Some(name.to_node(root).syntax().text_trimmed_range());
         }
@@ -1463,8 +1569,9 @@ pub fn lhs_range_for_definition(def: &Definition, root: &RSyntaxNode) -> Option<
     }
 }
 
-/// LHS identifier name of `x <- …` / `x = …` / `… -> x` / `x <<- …` /
-/// `… ->> x`. None for any other binary expression.
+/// Return the name assigned by `x <- …`, `x = …`, `… -> x`, `x <<- …` or
+/// `… ->> x`. Return `None` for any other binary expression, or if the target
+/// is not a plain identifier.
 pub fn assignment_lhs_name(node: &RSyntaxNode) -> Option<String> {
     let bin = node.clone().cast::<RBinaryExpression>()?;
     let op = bin.operator().ok()?;
@@ -1483,19 +1590,25 @@ pub fn assignment_lhs_name(node: &RSyntaxNode) -> Option<String> {
     }
 }
 
-/// Resolve a `source("path")` argument against the currently-analyzed file.
+/// Find the file that `source(path)` refers to, from the file being analyzed
+/// (`current_file`).
 ///
-/// Absolute paths are taken as-is. Relative paths are tried against a chain
-/// of anchors, nearest first: the analyzed file's directory (helpers usually
-/// sit next to the script), then each ancestor up to the process CWD. R
-/// itself resolves `source()` against `getwd()`, and the project root a
-/// script is run from sits somewhere between the file and where jarl was
-/// invoked — trying every level catches layouts like `jarl check foo` where
-/// `foo/sub/a.R` sources a file at `foo/` (the same reason oak's salsa
-/// resolver anchors at the workspace root). Lint paths are CWD-relative, so
-/// walking their ancestors down to `""` is exactly that chain of anchors. The
-/// `source()` argument itself is unconstrained: a `../` in it resolves above
-/// the CWD, the same as it would when R runs the script.
+/// An absolute `path` is used as it is. A relative `path` is tried from
+/// several directories, closest first:
+/// 1. the directory of the analyzed file, because helpers usually sit next to
+///    the script;
+/// 2. each parent directory, up to the current directory.
+///
+/// R itself resolves `source()` from `getwd()`. The directory that a script
+/// runs from is usually somewhere between the file and the directory where
+/// jarl was started. Trying every level finds files in layouts like
+/// `jarl check foo`, where `foo/sub/a.R` sources a file in `foo/`. Oak's salsa
+/// resolver starts from the workspace root for the same reason.
+///
+/// Lint paths are relative to the current directory, so walking their
+/// parents up to `""` covers exactly these directories. The `path` itself has
+/// no limit: a `../` in it can go above the current directory, as it would
+/// when R runs the script.
 fn resolve_sourced_path(current_file: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
     let candidate = std::path::Path::new(path);
     if candidate.is_absolute() {
@@ -1505,9 +1618,9 @@ fn resolve_sourced_path(current_file: &std::path::Path, path: &str) -> Option<st
     let fallback = file_dir.join(candidate);
 
     if current_file.is_absolute() {
-        // An absolute analyzed path has no CWD-bounded ancestor chain to
-        // walk (it would climb toward the filesystem root); anchor next to
-        // the file, then at the CWD.
+        // The parents of an absolute path don't stop at the current
+        // directory: they go up to the filesystem root. So we only try the
+        // file's directory, then the current directory.
         if fallback.is_file() {
             return Some(fallback);
         }
@@ -1524,51 +1637,54 @@ fn resolve_sourced_path(current_file: &std::path::Path, path: &str) -> Option<st
             return Some(resolved);
         }
         if dir.as_os_str().is_empty() {
-            // Every anchor between the file and the CWD missed; keep the
-            // file-relative guess so callers fail uniformly when reading it.
+            // No directory between the file and the current directory has the
+            // target. Return the path next to the file, so that all callers
+            // fail in the same way when they read it.
             return Some(fallback);
         }
         dir = dir.parent().unwrap_or(std::path::Path::new(""));
     }
 }
 
-/// Packages whose effect annotations jarl resolves even without a `library()`
-/// call in the file, in shadowing order (base last). Effects power oak's NSE
-/// model — `quote()` dropping its argument from the index, `local()` opening a
-/// scope, `x %<>% f()` binding `x` — and jarl is deliberately lenient about
-/// attachment, mirroring how it treats e.g. `test_that()` without requiring
-/// `library(testthat)`. S7 is deliberately absent: resolving its `:=` operator
-/// would turn data.table's column assignment (`DT[, x := y]`) into a variable
-/// binding; S7 users still get it through an explicit `library(S7)` entering
-/// the attached set.
+/// Packages whose effects jarl resolves even if the file doesn't attach them
+/// with `library()`. Earlier packages hide later ones, so base comes last.
+///
+/// Effects drive oak's NSE model. For example, `quote()` drops its argument
+/// from the index, `local()` opens a scope, and `x %<>% f()` defines `x`. jarl
+/// doesn't require these packages to be attached, on purpose. For example, it
+/// handles `test_that()` without `library(testthat)`.
+///
+/// S7 is left out on purpose. Resolving its `:=` operator would turn
+/// data.table's column assignment (`DT[, x := y]`) into a variable definition.
+/// S7 users still get its effects when they call `library(S7)`.
 const DEFAULT_EFFECT_PACKAGES: &[&str] = &["magrittr", "rlang", "testthat", "shiny", "base"];
 
-/// `ImportsResolver` impl that plugs `source("path")` injection and effect
-/// resolution into oak's builder.
+/// The `ImportsResolver` that jarl passes to oak's index builder. It handles
+/// `source("path")` calls and resolves effects.
 ///
-/// The resolver parses the target file, builds its `SemanticIndex` with
-/// another `JarlImportsResolver` (so `source()` chains resolve
-/// transitively), and reports its top-level definitions — own and
-/// forwarded — as `SourceResolution.names`. Oak then materialises
-/// `DefinitionKind::Import` entries at the `source()` call site in the
-/// calling file's index.
+/// For a `source()` call, the resolver parses the target file. It builds the
+/// target's `SemanticIndex` with another `JarlImportsResolver`, so chains of
+/// `source()` calls resolve too. It returns the target's top-level
+/// definitions in `SourceResolution.names`, including the ones the target
+/// gets from its own `source()` calls. Oak then adds `DefinitionKind::Import`
+/// entries at the `source()` call in the calling file's index.
 ///
-/// This handles the *defined-by-source* side of `source()` semantics.
-/// The complementary *used-by-source* side — names *read* by the sourced
-/// file consume bindings in the calling file — is still handled
-/// separately by [`SemanticInfo::import_uses_from_sourced_file`] because
-/// oak's [`oak_semantic::SourceResolution`] only carries defined names.
+/// This covers the names that a sourced file defines. The other side, the
+/// names that a sourced file reads from the calling file, is handled by
+/// [`SemanticInfo::import_uses_from_sourced_file`]. This is because
+/// [`oak_semantic::SourceResolution`] only carries defined names.
 pub struct JarlImportsResolver {
     current_file: std::path::PathBuf,
-    /// Files already resolved along this `source()` chain (absolutized),
-    /// the analyzed file included. Shared across the whole chain so cyclic
-    /// `source()` graphs terminate: a file is resolved at most once per
-    /// chain, and a repeat contributes no names (mirroring oak_db's
-    /// cycle-recovery on `File::exports`).
+    /// Files already resolved along this `source()` chain, as absolute paths,
+    /// including the analyzed file.
+    ///
+    /// The whole chain shares this set, so cyclic `source()` graphs end. Each
+    /// file is resolved at most once per chain, and a repeated file adds no
+    /// names. oak_db's cycle recovery on `File::exports` works the same way.
     visited: std::rc::Rc<std::cell::RefCell<HashSet<std::path::PathBuf>>>,
-    /// Run-wide memo of already-built target indices. Consulted after the
-    /// per-chain cycle check, so it only skips redundant builds and never
-    /// changes what a chain resolves.
+    /// Cache of the target indices already built during this run. We check it
+    /// after the chain's cycle check. So it only avoids building an index
+    /// twice, and never changes what a chain resolves.
     cache: SourceIndexCache,
 }
 
@@ -1577,8 +1693,8 @@ impl JarlImportsResolver {
         Self::with_cache(current_file, SourceIndexCache::new())
     }
 
-    /// Resolver sharing `cache` with the rest of the run, so a helper sourced
-    /// by many files is parsed and indexed once.
+    /// Create a resolver that shares `cache` with the rest of the run, so a
+    /// helper sourced by many files is parsed and indexed only once.
     pub fn with_cache(
         current_file: impl Into<std::path::PathBuf>,
         cache: SourceIndexCache,
@@ -1600,8 +1716,10 @@ impl oak_semantic::ImportsResolver for JarlImportsResolver {
         name: &str,
         attached: &[String],
     ) -> Option<oak_semantic::FunctionHandlers> {
-        // Packages attached in the file (flow order, latest last) shadow the
-        // lenient defaults, so walk them LIFO first.
+        // `attached` lists packages in the order the file attaches them. A
+        // later package hides an earlier one, and all of them hide the
+        // default packages. So we check them from last to first, then the
+        // defaults.
         attached
             .iter()
             .rev()
@@ -1617,16 +1735,16 @@ impl oak_semantic::ImportsResolver for JarlImportsResolver {
         if !self.visited.borrow_mut().insert(target_key.clone()) {
             return None;
         }
-        // The URL is built from the absolutized path so consumers (e.g. the
-        // cross-file pre-pass) can round-trip it back to a filesystem path.
-        // `Url::from_file_path` rejects relative paths; fall back to a
-        // synthetic `file:///` URL so exotic paths still index.
+        // Build the URL from the absolute path, so that other code (such as
+        // the cross-file pre-pass) can turn it back into a file path. If
+        // `Url::from_file_path` fails, build a `file:///` URL by hand, so that
+        // unusual paths are still indexed.
         let url = url::Url::from_file_path(&target_key)
             .ok()
             .or_else(|| url::Url::parse(&format!("file:///{}", target_key.display())).ok())?;
-        // Recurse with the chain's visited set: the target's own `source()`
-        // calls inject Import entries into its index, so its exports below
-        // include names it forwards from deeper files.
+        // Give the new resolver the chain's `visited` set. The target's own
+        // `source()` calls add Import entries to its index, so its exports
+        // below include the names it gets from deeper files.
         let sub_index = source_target_index(&self.cache, &target_key, &target, |path| {
             JarlImportsResolver {
                 current_file: path.to_path_buf(),
@@ -1635,12 +1753,14 @@ impl oak_semantic::ImportsResolver for JarlImportsResolver {
             }
         })?;
         let names: Vec<String> = sub_index.exports().keys().map(|s| s.to_string()).collect();
-        // `library()` in a sourced file attaches to the global search path, so
-        // the sourcing file sees the package too. Oak turns these into `Attach`
-        // calls at the `source()` position, which puts them in the caller's
-        // `attached_packages()` and in the `attached` list effect resolution
-        // walks. Only the target's load-time attaches count, and they already
-        // include what it forwards from its own `source()` calls.
+        // `library()` in a sourced file attaches the package to the global
+        // search path, so the sourcing file sees the package too. Oak turns
+        // these packages into `Attach` calls at the `source()` call. This
+        // adds them to the caller's `attached_packages()`, and to the
+        // `attached` list that `resolve_effects` checks.
+        //
+        // Only the packages that the target attaches when it loads count.
+        // These already include the ones from its own `source()` calls.
         let packages: Vec<String> = sub_index
             .attached_packages()
             .into_iter()
@@ -1650,30 +1770,35 @@ impl oak_semantic::ImportsResolver for JarlImportsResolver {
     }
 }
 
-/// Absolutize `path` against the process CWD, without touching the
-/// filesystem. Gives `source()` targets a canonical key so cycle detection
-/// and URL construction agree regardless of how the path was spelled.
+/// Make `path` absolute from the current directory, without touching the
+/// filesystem. This gives each `source()` target one key, however its path is
+/// written, so that cycle detection and URLs agree.
 ///
-/// `std::path::absolute` drops `.` but keeps `..`, so `sub/../a.R` and `a.R`
-/// would key differently and a self-`source()` spelled with `..` would slip
-/// past the cycle guard, minting a fresh key at every level of the chain.
-/// Popping `..` lexically makes both spellings collapse to the same key.
+/// `std::path::absolute` removes `.` but keeps `..`. So `sub/../a.R` and
+/// `a.R` would get different keys. A file that sources itself through a path
+/// with `..` would then get past the cycle check, with a new key at each
+/// level of the chain. Removing `..` here gives both paths the same key.
 ///
-/// Lexical, not `canonicalize`: the key doubles as the `file://` URL the
-/// cross-file pass round-trips back to a lint path, so it has to stay the
-/// path as spelled rather than a symlink-resolved one (and it must work for
-/// targets that don't exist on disk). The trade-off is that `..` crossing a
-/// symlinked directory normalises to a path the OS wouldn't — the file is
-/// still read through the un-normalised path, so this only affects keying.
+/// We remove `..` from the text of the path, and don't use `canonicalize`.
+/// The key is also the `file://` URL that the cross-file pass turns back into
+/// a lint path. So it must stay the path as written, without resolving
+/// symlinks. It must also work for files that don't exist.
+///
+/// The downside: when `..` follows a symlinked directory, the result is not
+/// the path the OS would use. jarl still reads the file through the original
+/// path, so this only affects the key.
 fn absolutize_path(path: &std::path::Path) -> std::path::PathBuf {
     let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     normalize_parent_dirs(&absolute)
 }
 
-/// Resolve `.` and `..` components lexically, without consulting the
-/// filesystem. A `..` with nothing to pop is kept: it's either a relative path
-/// climbing above its own root, or the filesystem root, where `..` is a no-op
-/// R would resolve the same way.
+/// Remove `.` and `..` from `path` by editing its text, without checking the
+/// filesystem.
+///
+/// When a `..` has no directory before it to remove:
+/// - in a relative path, it is kept, because the path goes above its starting
+///   directory;
+/// - after the filesystem root, it is dropped, because `/..` is `/`.
 fn normalize_parent_dirs(path: &std::path::Path) -> std::path::PathBuf {
     use std::path::Component;
 
