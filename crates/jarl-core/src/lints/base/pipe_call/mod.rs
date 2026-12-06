@@ -23,12 +23,20 @@ mod tests {
             "x %T>% print()",
             "x %<>% sort()",
             "x %>% (sum)",
-            "x %>% base::sum",
-            "x %>% base:::sum",
+            "x %>% (fns$sum)",
+            "x %>% base::sum()",
+            "x %>% fns$sum()",
+            "x %>% fns[[1]]()",
+            // Extractions from the `.` placeholder read from the left-hand side.
             "x %>% .$column",
-            "x %>% functions$sum",
-            "x %>% functions[[1]]",
-            "x %>% functions@sum",
+            "x %>% .$a$b",
+            "x %>% .@slot",
+            "x %>% .[[1]]",
+            "x %>% .[1]$a",
+            "x %>% fns[1]",
+            // `df %>% i[[1]]` runs `df[[i, 1]]`, which is valid.
+            "df %>% i[[1]]",
+            "x %>% fns[[1]]",
             "x %>% { sum(.) }",
             "x %>% function(y) sum(y)",
             "x %>% TRUE",
@@ -100,6 +108,56 @@ mod tests {
         Found 1 error.
         "
         );
+        assert_snapshot!(snapshot_lint("x %>% base::sum"), @"
+        warning: pipe_call
+         --> <test>:1:7
+          |
+        1 | x %>% base::sum
+          |       --------- Use an explicit call on the right-hand side of a magrittr pipe.
+          |
+          = help: Use `base::sum()` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x %>% base:::sum"), @"
+        warning: pipe_call
+         --> <test>:1:7
+          |
+        1 | x %>% base:::sum
+          |       ---------- Use an explicit call on the right-hand side of a magrittr pipe.
+          |
+          = help: Use `base:::sum()` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x %>% fns$inner$max"), @"
+        warning: pipe_call
+         --> <test>:1:7
+          |
+        1 | x %>% fns$inner$max
+          |       ------------- Use an explicit call on the right-hand side of a magrittr pipe.
+          |
+          = help: Use `fns$inner$max()` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x %>% get_fns()$sum"), @"
+        warning: pipe_call
+         --> <test>:1:7
+          |
+        1 | x %>% get_fns()$sum
+          |       ------------- Use an explicit call on the right-hand side of a magrittr pipe.
+          |
+          = help: Use `get_fns()$sum()` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x %>% obj@fun"), @"
+        warning: pipe_call
+         --> <test>:1:7
+          |
+        1 | x %>% obj@fun
+          |       ------- Use an explicit call on the right-hand side of a magrittr pipe.
+          |
+          = help: Use `obj@fun()` instead.
+        Found 1 error.
+        ");
     }
 
     #[test]
@@ -116,6 +174,13 @@ mod tests {
                     "x %>% `some function`",
                     "x %>% caf\u{e9}",
                     "x %>% .",
+                    "x %>% base::sum",
+                    "x %>% base:::sum",
+                    "x %>% fns$inner$max",
+                    "x %>% get_fns()$sum",
+                    "x %>% obj@fun",
+                    "x %>% fns$ # comment
+  sum",
                     "# leading
 x %>% # before function
   sum # trailing",

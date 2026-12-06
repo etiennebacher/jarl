@@ -1,7 +1,9 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
+use crate::utils::node_contains_comments;
 use air_r_syntax::*;
 use biome_rowan::AstNode;
+use oak_core::syntax_ext::RIdentifierExt;
 
 /// <!-- docs: start -->
 /// Version added: unreleased
@@ -37,20 +39,46 @@ pub fn pipe_call(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic>> 
         return Ok(None);
     }
 
-    // Check if the right-hand side is an identifier (e.g., `x`),
-    // rather than a function call (e.g., `x()`).
-    let AnyRExpression::RIdentifier(right) = right? else {
-        return Ok(None);
-    };
-    let name = right.to_trimmed_string();
+    // magrittr calls a bare name with the left-hand side, as in `x %>% sum`.
+    // Code like `x %>% base::sum` is not valid.
+    let right = right?;
+    match &right {
+        AnyRExpression::RIdentifier(_) | AnyRExpression::RNamespaceExpression(_) => {}
+        AnyRExpression::RExtractExpression(_) if !starts_with_placeholder(&right)? => {}
+        _ => return Ok(None),
+    }
+
+    let text = right.to_trimmed_string();
     let range = right.syntax().text_trimmed_range();
     Ok(Some(Diagnostic::new(
         ViolationData::new(
             Rule::PipeCall,
             "Use an explicit call on the right-hand side of a magrittr pipe.".to_string(),
-            Some(format!("Use `{name}()` instead.")),
+            Some(format!("Use `{text}()` instead.")),
         ),
         range,
-        Fix::new(range, format!("{name}()"), false),
+        Fix::new(
+            range,
+            format!("{text}()"),
+            node_contains_comments(right.syntax()),
+        ),
     )))
+}
+
+/// Check whether an extraction starts from the `.` placeholder, as in
+/// `.$col`, `.@slot` or `.[["a"]]$col`. These read from the left-hand side
+/// rather than name a function.
+fn starts_with_placeholder(expression: &AnyRExpression) -> anyhow::Result<bool> {
+    let mut expression = expression.clone();
+    loop {
+        expression = match expression {
+            AnyRExpression::RExtractExpression(extract) => extract.left()?,
+            AnyRExpression::RSubset2(subset) => subset.function()?,
+            AnyRExpression::RSubset(subset) => subset.function()?,
+            AnyRExpression::RIdentifier(identifier) => {
+                return Ok(identifier.name_text() == ".");
+            }
+            _ => return Ok(false),
+        };
+    }
 }
