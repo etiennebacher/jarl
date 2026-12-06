@@ -6,7 +6,7 @@ use air_r_syntax::RCall;
 use crate::lints::base::all_equal::all_equal::all_equal;
 use crate::lints::base::any_duplicated::any_duplicated::any_duplicated;
 use crate::lints::base::any_is_na::any_is_na::any_is_na;
-use crate::lints::base::browser::browser::browser;
+use crate::lints::base::apply_paste::apply_paste::apply_paste;
 use crate::lints::base::class_equals::class_equals::class_identical;
 use crate::lints::base::condition_call::condition_call::condition_call;
 use crate::lints::base::condition_message::condition_message::condition_message;
@@ -16,6 +16,7 @@ use crate::lints::base::fixed_regex::fixed_regex::fixed_regex;
 use crate::lints::base::glue::glue::glue;
 use crate::lints::base::grepv::grepv::grepv;
 use crate::lints::base::if_not_else::if_not_else::if_not_else_call;
+use crate::lints::base::keyword_quote::keyword_quote::keyword_quote_call;
 use crate::lints::base::length_levels::length_levels::length_levels;
 use crate::lints::base::length_test::length_test::length_test;
 use crate::lints::base::lengths::lengths::lengths;
@@ -23,6 +24,7 @@ use crate::lints::base::list2df::list2df::list2df;
 use crate::lints::base::literal_coercion::literal_coercion::literal_coercion;
 use crate::lints::base::matrix_apply::matrix_apply::matrix_apply;
 use crate::lints::base::missing_argument::missing_argument::missing_argument;
+use crate::lints::base::null_list::null_list::null_list;
 use crate::lints::base::outer_negation::outer_negation::outer_negation;
 use crate::lints::base::redundant_ifelse::redundant_ifelse::redundant_ifelse;
 use crate::lints::base::rep_times_ignored::rep_times_ignored::rep_times_ignored;
@@ -32,9 +34,12 @@ use crate::lints::base::sprintf::sprintf::sprintf;
 use crate::lints::base::stopifnot_all::stopifnot_all::stopifnot_all;
 use crate::lints::base::strings_as_factors::strings_as_factors::strings_as_factors;
 use crate::lints::base::system_file::system_file::system_file;
+use crate::lints::base::too_many_unnamed_arguments::too_many_unnamed_arguments::too_many_unnamed_arguments;
 use crate::lints::base::undesirable_function::undesirable_function::undesirable_function;
 use crate::lints::base::undesirable_operator::undesirable_operator::undesirable_operator_call;
+use crate::lints::base::unnecessary_anonymous_function::unnecessary_anonymous_function::unnecessary_anonymous_function;
 use crate::lints::base::which_grepl::which_grepl::which_grepl;
+use crate::lints::base::yoda_condition::yoda_condition::yoda_test;
 
 use crate::lints::dplyr::dplyr_filter_out::dplyr_filter_out::dplyr_filter_out;
 use crate::lints::dplyr::dplyr_group_by_ungroup::dplyr_group_by_ungroup::dplyr_group_by_ungroup;
@@ -68,8 +73,8 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
     if checker.is_rule_enabled(Rule::AnyIsNa) {
         checker.report_diagnostic(any_is_na(r_expr, fn_name)?);
     }
-    if checker.is_rule_enabled(Rule::Browser) {
-        checker.report_diagnostic(browser(r_expr, fn_name)?);
+    if checker.is_rule_enabled(Rule::ApplyPaste) {
+        checker.report_diagnostic(apply_paste(r_expr, fn_name, ns_prefix)?);
     }
     if checker.is_rule_enabled(Rule::ClassEquals) {
         checker.report_diagnostic(class_identical(r_expr, fn_name)?);
@@ -81,7 +86,10 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
         checker.report_diagnostic(condition_message(r_expr, fn_name)?);
     }
     if checker.is_rule_enabled(Rule::DownloadFile) {
-        checker.report_diagnostic(download_file(r_expr, fn_name)?);
+        checker.report_diagnostic(download_file(r_expr, fn_name, ns_prefix)?);
+    }
+    if checker.is_rule_enabled(Rule::EmptyList) {
+        checker.report_diagnostic(null_list(r_expr, fn_name, ns_prefix)?);
     }
     if checker.is_rule_enabled(Rule::DuplicatedArguments) {
         checker.report_diagnostic(duplicated_arguments(r_expr, checker)?);
@@ -97,6 +105,11 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
     }
     if checker.is_rule_enabled(Rule::IfNotElse) {
         checker.report_diagnostic(if_not_else_call(r_expr, fn_name, checker)?);
+    }
+    if checker.is_rule_enabled(Rule::KeywordQuote) {
+        for diagnostic in keyword_quote_call(r_expr)? {
+            checker.report_diagnostic(Some(diagnostic));
+        }
     }
     if checker.is_rule_enabled(Rule::LengthLevels) {
         checker.report_diagnostic(length_levels(r_expr, fn_name)?);
@@ -120,7 +133,7 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
         checker.report_diagnostic(missing_argument(r_expr, fn_name, checker)?);
     }
     if checker.is_rule_enabled(Rule::OuterNegation) {
-        checker.report_diagnostic(outer_negation(r_expr)?);
+        checker.report_diagnostic(outer_negation(r_expr, fn_name, ns_prefix)?);
     }
     if checker.is_rule_enabled(Rule::RedundantIfelse) {
         checker.report_diagnostic(redundant_ifelse(r_expr, fn_name)?);
@@ -146,14 +159,20 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
     if checker.is_rule_enabled(Rule::SystemFile) {
         checker.report_diagnostic(system_file(r_expr, fn_name)?);
     }
+    if checker.is_rule_enabled(Rule::TooManyUnnamedArguments) {
+        checker.report_diagnostic(too_many_unnamed_arguments(r_expr, fn_name, checker)?);
+    }
     if checker.is_rule_enabled(Rule::UndesirableFunction) {
-        checker.report_diagnostic(undesirable_function(r_expr, fn_name, checker)?);
+        checker.report_diagnostic(undesirable_function(r_expr, fn_name, ns_prefix, checker)?);
     }
     if checker.is_rule_enabled(Rule::UndesirableOperator) {
         checker.report_diagnostic(undesirable_operator_call(
             r_expr,
             &checker.rule_options.undesirable_operator,
         )?);
+    }
+    if checker.is_rule_enabled(Rule::UnnecessaryAnonymousFunction) {
+        checker.report_diagnostic(unnecessary_anonymous_function(r_expr, fn_name)?);
     }
     if checker.is_rule_enabled(Rule::WhichGrepl) {
         checker.report_diagnostic(which_grepl(r_expr, fn_name)?);
@@ -204,6 +223,9 @@ pub fn call(r_expr: &RCall, checker: &mut Checker) -> anyhow::Result<()> {
         }
         if checker.is_rule_enabled(Rule::TestthatExpectTrueFalse) {
             checker.report_diagnostic(expect_true_false(r_expr, fn_name)?);
+        }
+        if checker.is_rule_enabled(Rule::YodaCondition) {
+            checker.report_diagnostic(yoda_test(r_expr, fn_name)?);
         }
     }
     Ok(())

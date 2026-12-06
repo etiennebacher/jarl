@@ -6,6 +6,7 @@ use biome_rowan::{AstNode, TextRange};
 
 pub struct UndesirableOperator {
     pub operator: String,
+    pub message: Option<String>,
 }
 
 /// <!-- docs: start -->
@@ -23,6 +24,9 @@ pub struct UndesirableOperator {
 /// notice if the package changes. `<<-` and `->>` assign outside the current environment
 /// and may lead to code that is harder to predict.
 ///
+/// In an R package, `:::` is not reported when it accesses the package itself,
+/// e.g. `mypkg:::internal_function()` in the tests of `mypkg`.
+///
 ///
 /// ## Example
 ///
@@ -39,11 +43,22 @@ impl Violation for UndesirableOperator {
     fn body(&self) -> String {
         format!("`{}` is listed as an undesirable operator.", self.operator)
     }
+
+    fn suggestion(&self) -> Option<String> {
+        self.message.clone()
+    }
 }
 
-fn undesirable_operator(operator: &str, range: TextRange) -> Option<Diagnostic> {
+fn undesirable_operator(
+    operator: &str,
+    range: TextRange,
+    options: &ResolvedUndesirableOperatorOptions,
+) -> Option<Diagnostic> {
     Some(Diagnostic::new(
-        UndesirableOperator { operator: operator.to_string() },
+        UndesirableOperator {
+            operator: operator.to_string(),
+            message: options.messages.get(operator).cloned(),
+        },
         range,
         Fix::empty(),
     ))
@@ -58,7 +73,7 @@ fn check_operator(
         return None;
     }
 
-    undesirable_operator(operator_text, operator.text_trimmed_range())
+    undesirable_operator(operator_text, operator.text_trimmed_range(), options)
 }
 
 pub fn undesirable_operator_binary(
@@ -71,8 +86,20 @@ pub fn undesirable_operator_binary(
 pub fn undesirable_operator_namespace(
     ast: &RNamespaceExpression,
     options: &ResolvedUndesirableOperatorOptions,
+    package_name: Option<&str>,
 ) -> anyhow::Result<Option<Diagnostic>> {
-    Ok(check_operator(&ast.operator()?, options))
+    let operator = ast.operator()?;
+
+    // A package reaching its own internals (typically `pkg:::fn` in the tests
+    // of `pkg`) doesn't depend on anything that could change without notice.
+    if operator.kind() == RSyntaxKind::COLON3
+        && let Some(package_name) = package_name
+        && ast.left()?.syntax().text_trimmed() == package_name
+    {
+        return Ok(None);
+    }
+
+    Ok(check_operator(&operator, options))
 }
 
 pub fn undesirable_operator_extract(
@@ -102,5 +129,6 @@ pub fn undesirable_operator_call(
     Ok(undesirable_operator(
         operator_text,
         function.syntax().text_trimmed_range(),
+        options,
     ))
 }

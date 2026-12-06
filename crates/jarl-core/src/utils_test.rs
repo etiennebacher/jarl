@@ -59,13 +59,15 @@ fn write_fixture(text: &str) -> (TempDir, PathBuf) {
 
 /// Set up the resolver, optionally with custom settings.
 fn setup_resolver(file_path: &Path, settings: Option<Settings>) -> PathResolver<Settings> {
-    let mut resolver = PathResolver::new(Settings::default());
+    let mut resolver = PathResolver::new();
     match settings {
         Some(s) => {
             resolver.add(file_path.parent().unwrap(), s);
         }
         None => {
-            if let Ok(discovered) = discover_settings(&[file_path.to_string_lossy().to_string()]) {
+            if let Ok(discovered) =
+                discover_settings(&[file_path.to_string_lossy().to_string()], &[])
+            {
                 for discovery in discovered {
                     resolver.add(&discovery.directory, discovery.settings);
                 }
@@ -97,7 +99,6 @@ fn run_check(
         min_r_version: min_r_version.map(|s| s.to_string()),
         allow_dirty: false,
         allow_no_vcs: true,
-        assignment: None,
     };
 
     let resolver = setup_resolver(&temp_file, settings);
@@ -144,7 +145,6 @@ fn apply_fixes(
         min_r_version: min_r_version.map(|s| s.to_string()),
         allow_dirty: false,
         allow_no_vcs: true,
-        assignment: None,
     };
 
     let resolver = setup_resolver(&temp_file, settings);
@@ -257,21 +257,22 @@ pub fn get_diagnostic_highlight(text: &str, rule: &str, min_r_version: Option<&s
 }
 
 /// Get fixed text with unsafe fixes for a series of code snippets
-pub fn get_unsafe_fixed_text(text: Vec<&str>, rule: &str) -> String {
-    get_unsafe_fixed_text_with_settings(text, rule, None, None)
+pub fn get_unsafe_fixed_text(text: Vec<&str>, rule: &str, min_r_version: Option<&str>) -> String {
+    get_unsafe_fixed_text_with_settings(text, rule, min_r_version, None)
 }
 
 /// Get fixed text with unsafe fixes, using a pre-built package cache.
 pub fn get_unsafe_fixed_text_with_cache(
     text: Vec<&str>,
     rule: &str,
+    min_r_version: Option<&str>,
     cache: &Arc<PackageCache>,
 ) -> String {
     let mut output: String = String::new();
 
     for txt in text.iter() {
         let original_content = txt;
-        let modified_content = apply_fixes(txt, rule, true, None, None, Some(cache));
+        let modified_content = apply_fixes(txt, rule, true, min_r_version, None, Some(cache));
 
         output.push_str(
             format!("OLD:\n====\n{original_content}\nNEW:\n====\n{modified_content}\n\n").as_str(),

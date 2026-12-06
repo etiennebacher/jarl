@@ -90,12 +90,19 @@ mod tests {
         );
 
         assert_snapshot!(
-            snapshot_lint("function(\n  x # comment\n  = calculate(),\n  y\n) {}"),
+            snapshot_lint(
+                "
+function(
+  x # comment
+  = calculate(),
+  y
+) {}"
+            ),
             @"
         warning: function_argument
-         --> <test>:4:3
+         --> <test>:5:3
           |
-        4 |   y
+        5 |   y
           |   - Arguments without defaults should come before arguments with defaults.
           |
         Found 1 error.
