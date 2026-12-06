@@ -11,8 +11,6 @@ Reports bare function names on the right-hand side of magrittr pipes.
 
 An explicit function call makes each step of a pipe easier to read.
 
-This rule is disabled by default.
-
 ## Example
 
 ```r

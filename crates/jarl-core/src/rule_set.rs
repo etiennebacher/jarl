@@ -591,7 +591,7 @@ declare_rules! {
     PipeCall => {
         name: "pipe_call",
         categories: [Read],
-        default: Disabled,
+        default: Enabled,
         fix: Safe,
         min_r_version: None,
     },

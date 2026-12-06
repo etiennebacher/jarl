@@ -14,8 +14,6 @@ use biome_rowan::AstNode;
 ///
 /// An explicit function call makes each step of a pipe easier to read.
 ///
-/// This rule is disabled by default.
-///
 /// ## Example
 ///
 /// ```r
