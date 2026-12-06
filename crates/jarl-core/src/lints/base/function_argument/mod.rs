@@ -30,6 +30,25 @@ mod tests {
     }
 
     #[test]
+    fn test_no_lint_function_argument_replacement_value() {
+        for code in [
+            // R requires `value` to be the last argument of a replacement function.
+            "`f<-` <- function(x, i = 1, value) x",
+            r#""f<-" <- function(x, i = 1, value) x"#,
+            "`f<-` = function(x, i = 1, value) x",
+            "`f<-` <<- function(x, i = 1, value) x",
+            "`f<-.data.frame` <- function(x, i = 1, ..., value) x",
+            r#"setReplaceMethod("f", "A", function(x, i = 1, value) x)"#,
+            r#"methods::setReplaceMethod("f", "A", function(x, i = 1, value) x)"#,
+            r#"setMethod("f<-", "A", function(x, i = 1, value) x)"#,
+            r#"setMethod(signature = "A", f = "f<-", function(x, i = 1, value) x)"#,
+            r#"setGeneric("f<-", function(x, i = 1, value) standardGeneric("f<-"))"#,
+        ] {
+            expect_no_lint(code, "function_argument", None);
+        }
+    }
+
+    #[test]
     fn test_lint_function_argument() {
         assert_snapshot!(
             snapshot_lint("function(x, y = 1, z, w = 2) {}"),
@@ -171,6 +190,67 @@ function(
           |
         Found 1 error.
         "
+        );
+    }
+
+    #[test]
+    fn test_lint_function_argument_replacement_value() {
+        // Not a replacement function.
+        assert_snapshot!(
+            snapshot_lint("f <- function(x, i = 1, value) x"),
+            @"
+        warning: function_argument
+         --> <test>:1:25
+          |
+        1 | f <- function(x, i = 1, value) x
+          |                         ----- Arguments without defaults should come before arguments with defaults.
+          |
+        Found 1 error.
+        "
+        );
+        // Only the last argument of a replacement function is exempt.
+        assert_snapshot!(
+            snapshot_lint("`f<-` <- function(x, i = 1, j, value) x"),
+            @"
+        warning: function_argument
+         --> <test>:1:29
+          |
+        1 | `f<-` <- function(x, i = 1, j, value) x
+          |                             - Arguments without defaults should come before arguments with defaults.
+          |
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("`f<-` <- function(x, i = 1, value, j) x"),
+            @"
+        warning: function_argument
+         --> <test>:1:29
+          |
+        1 | `f<-` <- function(x, i = 1, value, j) x
+          |                             ----- Arguments without defaults should come before arguments with defaults.
+          |
+        warning: function_argument
+         --> <test>:1:36
+          |
+        1 | `f<-` <- function(x, i = 1, value, j) x
+          |                                    - Arguments without defaults should come before arguments with defaults.
+          |
+        Found 2 errors.
+        "
+        );
+        // The generic name doesn't end with `<-`.
+        assert_snapshot!(
+            snapshot_lint(r#"setMethod("f", "A", function(x, i = 1, value) x)"#),
+            @r#"
+        warning: function_argument
+         --> <test>:1:40
+          |
+        1 | setMethod("f", "A", function(x, i = 1, value) x)
+          |                                        ----- Arguments without defaults should come before arguments with defaults.
+          |
+        Found 1 error.
+        "#
         );
     }
 }
