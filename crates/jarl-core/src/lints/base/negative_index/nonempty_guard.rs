@@ -130,8 +130,7 @@ impl Target<'_> {
                 return Ok(None);
             }
         }
-        let body = function.body()?;
-        if self.has_write(body.syntax(), body.range().end())? {
+        if self.writes_in(&function.body()?)? {
             return Ok(None);
         }
         Ok(argument_call(function))
@@ -200,9 +199,7 @@ impl Target<'_> {
             RSyntaxKind::ASSIGN_RIGHT => (binary.right()?, binary.left()?),
             _ => return Ok(None),
         };
-        Ok(reference(&target)
-            .is_some_and(|reference| reference.text == self.name)
-            .then_some(value))
+        Ok(self.is_target(&target).then_some(value))
     }
 
     /// Look for a guard or an enclosing condition that proves the variable is
@@ -274,7 +271,7 @@ impl Target<'_> {
     ) -> anyhow::Result<IndexStatus> {
         let status = self.condition_status(condition.clone(), truth, false)?;
         if status == IndexStatus::Unknown
-            || self.has_write(condition.syntax(), condition.range().end())?
+            || self.writes_in(&condition)?
             || self.has_write(branch.syntax(), end)?
         {
             return Ok(IndexStatus::Unknown);
@@ -349,36 +346,38 @@ impl Target<'_> {
     /// Writes in the exiting branch can't affect code after the `if`.
     fn is_early_exit_guard(&self, statement: &RIfStatement) -> anyhow::Result<bool> {
         let condition = statement.condition()?;
-        if self.has_write(condition.syntax(), condition.range().end())? {
+        if self.writes_in(&condition)? {
             return Ok(false);
         }
-        let consequence = statement.consequence()?;
+        let consequence = Some(statement.consequence()?);
         let alternative = statement
             .else_clause()
             .map(|clause| clause.alternative())
             .transpose()?;
 
-        // Select the path that can reach the next statement. For example,
-        // `if (!length(idx)) stop("empty")` survives when the condition is false.
-        let surviving_branch = if always_exits(consequence.clone())?
-            && self.condition_status(condition.clone(), false, false)? == IndexStatus::Safe
-        {
-            alternative
-        } else if let Some(alternative) = alternative
-            && always_exits(alternative)?
-            && self.condition_status(condition, true, false)? == IndexStatus::Safe
-        {
-            Some(consequence)
-        } else {
-            return Ok(false);
-        };
-
-        // A surviving branch can invalidate the check, as in
-        // `if (!length(idx)) stop("empty") else idx <- f()`.
-        match surviving_branch {
-            Some(branch) => Ok(!self.has_write(branch.syntax(), branch.range().end())?),
-            None => Ok(true),
+        // Find a branch that always exits, and check the condition on the
+        // path that survives it. For example, `if (!length(idx)) stop("empty")`
+        // survives when the condition is false.
+        for (exiting, surviving, exit_truth) in [
+            (&consequence, &alternative, true),
+            (&alternative, &consequence, false),
+        ] {
+            let Some(exiting) = exiting else {
+                continue;
+            };
+            if always_exits(exiting.clone())?
+                && self.condition_status(condition.clone(), !exit_truth, false)?
+                    == IndexStatus::Safe
+            {
+                // The surviving branch can invalidate the check, as in
+                // `if (!length(idx)) stop("empty") else idx <- f()`.
+                return match surviving {
+                    Some(branch) => Ok(!self.writes_in(branch)?),
+                    None => Ok(true),
+                };
+            }
         }
+        Ok(false)
     }
 
     /// A successful assertion protects later statements only if an empty
@@ -386,9 +385,7 @@ impl Target<'_> {
     /// whereas `stopifnot(length(idx) > 0)` and `stopifnot(any(idx > 0))`
     /// reject them.
     fn is_stopifnot_guard(&self, call: &RCall) -> anyhow::Result<bool> {
-        if !is_call_to(call, "stopifnot", "base")?
-            || self.has_write(call.syntax(), call.range().end())?
-        {
+        if !is_call_to(call, "stopifnot", "base")? || self.writes_in(call)? {
             return Ok(false);
         }
         let arguments = call.arguments()?.items();
@@ -481,9 +478,18 @@ impl Target<'_> {
         truth: bool,
         allow_empty: bool,
     ) -> anyhow::Result<IndexStatus> {
+        let operator = binary.operator()?.kind();
+        let compare: fn(&f64, &f64) -> bool = match operator {
+            RSyntaxKind::EQUAL2 => f64::eq,
+            RSyntaxKind::NOT_EQUAL => f64::ne,
+            RSyntaxKind::LESS_THAN => f64::lt,
+            RSyntaxKind::LESS_THAN_OR_EQUAL_TO => f64::le,
+            RSyntaxKind::GREATER_THAN => f64::gt,
+            RSyntaxKind::GREATER_THAN_OR_EQUAL_TO => f64::ge,
+            _ => return Ok(IndexStatus::Unknown),
+        };
         let left = unparenthesized(binary.left()?)?;
         let right = unparenthesized(binary.right()?)?;
-        let operator = binary.operator()?.kind();
         let (expression, number, number_on_left) = if let Some(number) = constant_value(&right) {
             (left, number, false)
         } else if let Some(number) = constant_value(&left) {
@@ -495,32 +501,17 @@ impl Target<'_> {
         // the operand order: `length(idx) > 1` becomes `0 > 1`, while
         // `1 < length(idx)` becomes `1 < 0`.
         let result_at = |value: f64| {
-            let (left, right) = if number_on_left {
-                (number, value)
+            if number_on_left {
+                compare(&number, &value)
             } else {
-                (value, number)
-            };
-            match operator {
-                RSyntaxKind::EQUAL2 => Some(left == right),
-                RSyntaxKind::NOT_EQUAL => Some(left != right),
-                RSyntaxKind::LESS_THAN => Some(left < right),
-                RSyntaxKind::LESS_THAN_OR_EQUAL_TO => Some(left <= right),
-                RSyntaxKind::GREATER_THAN => Some(left > right),
-                RSyntaxKind::GREATER_THAN_OR_EQUAL_TO => Some(left >= right),
-                _ => None,
+                compare(&value, &number)
             }
         };
-        let Some(zero_result) = result_at(0.0) else {
-            return Ok(IndexStatus::Unknown);
-        };
+        let zero_result = result_at(0.0);
         match expression {
             // A direct vector comparison can pass `stopifnot()` with an empty
             // result. `if` and a true `any()` need at least one result.
-            expression
-                if !allow_empty
-                    && reference(&expression)
-                        .is_some_and(|reference| reference.text == self.name) =>
-            {
+            expression if !allow_empty && self.is_target(&expression) => {
                 let is_exact_zero = number == 0.0
                     && matches!(
                         (operator, truth),
@@ -539,7 +530,7 @@ impl Target<'_> {
                 // `length(idx) != 1` is also true for a length of two.
                 Ok(if zero_result != truth {
                     IndexStatus::Safe
-                } else if result_at(1.0) != Some(truth) && result_at(2.0) != Some(truth) {
+                } else if result_at(1.0) != truth && result_at(2.0) != truth {
                     IndexStatus::Empty
                 } else {
                     IndexStatus::Unknown
@@ -572,6 +563,15 @@ impl Target<'_> {
             },
             _ => Ok(false),
         }
+    }
+
+    fn is_target(&self, expression: &AnyRExpression) -> bool {
+        reference(expression).is_some_and(|reference| reference.text == self.name)
+    }
+
+    /// Check whether `node` writes the variable anywhere inside it.
+    fn writes_in<N: AstNode<Language = RLanguage>>(&self, node: &N) -> anyhow::Result<bool> {
+        self.has_write(node.syntax(), node.range().end())
     }
 
     /// Recognize the length of the variable, including `base::length(x = idx)`.

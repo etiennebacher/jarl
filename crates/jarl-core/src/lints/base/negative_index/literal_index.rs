@@ -93,30 +93,36 @@ fn classify_sequence(binary: &RBinaryExpression) -> anyhow::Result<IndexValue> {
 }
 
 fn classify_call(call: &RCall) -> anyhow::Result<IndexValue> {
-    if ["integer", "numeric", "double", "logical"]
-        .iter()
-        .any(|name| is_call_to(call, name, "base").unwrap_or(false))
-    {
-        // `integer()` and `integer(0)` are empty.
-        let arguments = call.arguments()?.items();
-        let is_empty = match get_arg_by_position(&arguments, 1).and_then(|arg| arg.value()) {
-            Some(length) => arguments.len() == 1 && constant_value(&length) == Some(0.0),
-            None => arguments.is_empty(),
-        };
-        return Ok(if is_empty {
-            IndexValue::Empty
-        } else {
-            IndexValue::Unknown
-        });
-    }
-    if !is_call_to(call, "c", "base")? {
+    let Some((name, package)) = call_name_and_package(call)? else {
+        return Ok(IndexValue::Unknown);
+    };
+    if !matches!(package.as_deref(), None | Some("base")) {
         return Ok(IndexValue::Unknown);
     }
-    // One positive value is enough to remove an element. Otherwise, the
-    // least informative value decides. `NULL` adds no value, and `c()` with
-    // only `NULL` is `NULL`.
     let arguments = call.arguments()?.items();
-    let options = ["recursive", "use.names"].map(|name| get_arg_by_name(&arguments, name));
+    match name.as_str() {
+        // `integer()` and `integer(0)` are empty.
+        "integer" | "numeric" | "double" | "logical" => {
+            let is_empty = match get_arg_by_position(&arguments, 1).and_then(|arg| arg.value()) {
+                Some(length) => arguments.len() == 1 && constant_value(&length) == Some(0.0),
+                None => arguments.is_empty(),
+            };
+            Ok(if is_empty {
+                IndexValue::Empty
+            } else {
+                IndexValue::Unknown
+            })
+        }
+        "c" => classify_combination(&arguments),
+        _ => Ok(IndexValue::Unknown),
+    }
+}
+
+/// One positive value is enough to remove an element. Otherwise, the least
+/// informative value decides. `NULL` adds no value, and `c()` with only
+/// `NULL` is `NULL`.
+fn classify_combination(arguments: &RArgumentList) -> anyhow::Result<IndexValue> {
+    let options = ["recursive", "use.names"].map(|name| get_arg_by_name(arguments, name));
     let mut result = None;
     for argument in arguments.iter() {
         let argument = argument?;
