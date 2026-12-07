@@ -3,161 +3,194 @@ use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 use oak_core::syntax_ext::{AnyRSelectorExt, RIdentifierExt};
 
-/// Recognize zero, `FALSE`, an all-zero `c()` call, or a `0:0` sequence.
-pub(super) fn is_zero_index(expression: &AnyRExpression) -> anyhow::Result<bool> {
-    match expression {
-        AnyRExpression::RFalseExpression(_) => Ok(true),
-        AnyRExpression::RParenthesizedExpression(paren) => is_zero_index(&paren.body()?),
-        AnyRExpression::RUnaryExpression(unary) => Ok(matches!(
-            unary.operator()?.kind(),
-            RSyntaxKind::PLUS | RSyntaxKind::MINUS
-        ) && is_zero_index(&unary.argument()?)?),
-        AnyRExpression::RBinaryExpression(binary)
-            if binary.operator()?.kind() == RSyntaxKind::COLON =>
-        {
-            Ok(numeric_literal(&binary.left()?) == Some(0.0)
-                && numeric_literal(&binary.right()?) == Some(0.0))
-        }
-        AnyRExpression::RCall(call) => Ok(matches!(classify_c_call(call)?, CIndex::Zero)),
-        expression => Ok(numeric_literal(expression) == Some(0.0)),
-    }
-}
-
-/// Recognize an assignment that can be exempted. A `c()` call must have a
-/// known positive subscript; zero is classified separately.
-pub(super) fn is_safe_assigned_index(expression: &AnyRExpression) -> anyhow::Result<bool> {
-    match expression {
-        AnyRExpression::RParenthesizedExpression(paren) => is_safe_assigned_index(&paren.body()?),
-        AnyRExpression::RCall(call) => Ok(matches!(classify_c_call(call)?, CIndex::Positive)),
-        _ => is_nonempty_numeric_expression(expression),
-    }
-}
-
-/// Recognize a standalone `:` sequence or arithmetic on numeric literals.
-/// A sequence on its own is nonempty, but arithmetic on it can produce a
-/// zero index, as in `1:n - 1` when `n` is `1`.
-fn is_nonempty_numeric_expression(expression: &AnyRExpression) -> anyhow::Result<bool> {
-    match expression {
-        AnyRExpression::RParenthesizedExpression(paren) => {
-            is_nonempty_numeric_expression(&paren.body()?)
-        }
-        AnyRExpression::RUnaryExpression(unary) => {
-            Ok(matches!(
-                unary.operator()?.kind(),
-                RSyntaxKind::PLUS | RSyntaxKind::MINUS
-            ) && is_nonempty_numeric_expression(&unary.argument()?)?)
-        }
-        AnyRExpression::RBinaryExpression(binary)
-            if binary.operator()?.kind() == RSyntaxKind::COLON =>
-        {
-            Ok(true)
-        }
-        _ => is_constant_numeric_expression(expression),
-    }
-}
-
-/// Recognize arithmetic built from numeric literals without evaluating it.
-fn is_constant_numeric_expression(expression: &AnyRExpression) -> anyhow::Result<bool> {
-    match expression {
-        AnyRExpression::RParenthesizedExpression(paren) => {
-            is_constant_numeric_expression(&paren.body()?)
-        }
-        AnyRExpression::AnyRValue(AnyRValue::RIntegerValue(_) | AnyRValue::RDoubleValue(_)) => {
-            Ok(true)
-        }
-        AnyRExpression::RUnaryExpression(unary) => {
-            Ok(matches!(
-                unary.operator()?.kind(),
-                RSyntaxKind::PLUS | RSyntaxKind::MINUS
-            ) && is_constant_numeric_expression(&unary.argument()?)?)
-        }
-        AnyRExpression::RBinaryExpression(binary) => {
-            let operator = binary.operator()?;
-            let is_arithmetic = matches!(
-                operator.kind(),
-                RSyntaxKind::PLUS
-                    | RSyntaxKind::MINUS
-                    | RSyntaxKind::MULTIPLY
-                    | RSyntaxKind::DIVIDE
-                    | RSyntaxKind::EXPONENTIATE
-                    | RSyntaxKind::EXPONENTIATE2
-            ) || (operator.kind() == RSyntaxKind::SPECIAL
-                && matches!(operator.text_trimmed(), "%%" | "%/%"));
-            Ok(is_arithmetic
-                && is_constant_numeric_expression(&binary.left()?)?
-                && is_constant_numeric_expression(&binary.right()?)?)
-        }
-        _ => Ok(false),
-    }
-}
-
-enum CIndex {
+/// What a negated expression is known to contain. R truncates subscripts
+/// toward zero, so `-0.5` removes nothing, just like `-0`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum IndexValue {
+    /// Contains a value of at least one, so negating it removes an element.
     Positive,
+    /// Every value truncates to zero, so negating it selects nothing.
     Zero,
+    /// Has no values, so negating it selects nothing.
     Empty,
-    Literal,
+    /// A nonempty number that is not all zero but may not be positive, such
+    /// as `-1` or `i:j`.
+    NonZero,
+    /// Another literal, such as `"a"`, `NA`, or `NULL`. Negating it fails or
+    /// gives `NA` rather than silently selecting nothing.
+    Other,
+    /// Nothing is known.
     Unknown,
 }
 
-/// Under the default `c()` semantics, one positive subscript is enough to
-/// avoid an empty or all-zero index. Without one, retain the literal check and
-/// distinguish an all-zero result from a call with only `NULL` arguments.
-fn classify_c_call(call: &RCall) -> anyhow::Result<CIndex> {
-    if !is_call_to(call, "c", "base")? {
-        return Ok(CIndex::Unknown);
+/// Classify a negated expression without evaluating any variables.
+pub(super) fn classify(expression: &AnyRExpression) -> anyhow::Result<IndexValue> {
+    if let Some(value) = constant_value(expression) {
+        return Ok(classify_number(value));
     }
-    let arguments = call.arguments()?.items();
-    let options = ["recursive", "use.names"].map(|name| get_arg_by_name(&arguments, name));
-    let mut result = CIndex::Empty;
-    for arg in arguments.iter() {
-        let arg = arg?;
-        if options.contains(&Some(arg.clone())) {
-            continue;
+    Ok(match unparenthesized(expression.clone())? {
+        AnyRExpression::RFalseExpression(_) => IndexValue::Zero,
+        AnyRExpression::AnyRValue(_)
+        | AnyRExpression::RNaExpression(_)
+        | AnyRExpression::RNullExpression(_)
+        | AnyRExpression::RTrueExpression(_)
+        | AnyRExpression::RInfExpression(_)
+        | AnyRExpression::RNanExpression(_) => IndexValue::Other,
+        AnyRExpression::RUnaryExpression(unary) => match unary.operator()?.kind() {
+            RSyntaxKind::PLUS => classify(&unary.argument()?)?,
+            // Negating a positive subscript gives a negative one.
+            RSyntaxKind::MINUS => match classify(&unary.argument()?)? {
+                IndexValue::Positive => IndexValue::NonZero,
+                value => value,
+            },
+            _ => IndexValue::Unknown,
+        },
+        AnyRExpression::RBinaryExpression(binary)
+            if binary.operator()?.kind() == RSyntaxKind::COLON =>
+        {
+            classify_sequence(&binary)?
         }
-        let Some(value) = arg.value() else {
-            return Ok(CIndex::Unknown);
-        };
-        result = match (result, classify_c_argument(unparenthesized(value)?)?) {
-            (_, CIndex::Positive) | (CIndex::Positive, _) => return Ok(CIndex::Positive),
-            (CIndex::Unknown, _) | (_, CIndex::Unknown) => CIndex::Unknown,
-            (CIndex::Literal, _) | (_, CIndex::Literal) => CIndex::Literal,
-            (CIndex::Zero, _) | (_, CIndex::Zero) => CIndex::Zero,
-            (CIndex::Empty, CIndex::Empty) => CIndex::Empty,
-        };
-    }
-    Ok(result)
+        AnyRExpression::RCall(call) => classify_call(&call)?,
+        _ => IndexValue::Unknown,
+    })
 }
 
-fn classify_c_argument(value: AnyRExpression) -> anyhow::Result<CIndex> {
-    if let Some(number) = numeric_literal(&value) {
-        return Ok(if is_positive_subscript(number) {
-            CIndex::Positive
-        } else if number == 0.0 {
-            CIndex::Zero
+fn classify_number(value: f64) -> IndexValue {
+    if value.is_nan() {
+        IndexValue::Other
+    } else if value >= 1.0 {
+        IndexValue::Positive
+    } else if value > -1.0 {
+        IndexValue::Zero
+    } else {
+        IndexValue::NonZero
+    }
+}
+
+/// A `:` sequence is never empty. With constant ends, check every value it
+/// contains: `0.5:1` contains only `0.5`, which truncates to zero.
+fn classify_sequence(binary: &RBinaryExpression) -> anyhow::Result<IndexValue> {
+    let start = constant_value(&binary.left()?);
+    let end = constant_value(&binary.right()?);
+    Ok(match (start, end) {
+        (Some(start), Some(end)) if start.is_finite() && end.is_finite() => {
+            let last = start + (end - start).signum() * (end - start).abs().floor();
+            let (low, high) = (start.min(last), start.max(last));
+            if high >= 1.0 {
+                IndexValue::Positive
+            } else if low > -1.0 {
+                IndexValue::Zero
+            } else {
+                IndexValue::NonZero
+            }
+        }
+        // The start is always included. An end of at least two means the
+        // sequence reaches at least one, whatever the start.
+        (Some(start), _) if start >= 1.0 => IndexValue::Positive,
+        (_, Some(end)) if end >= 2.0 => IndexValue::Positive,
+        _ => IndexValue::NonZero,
+    })
+}
+
+fn classify_call(call: &RCall) -> anyhow::Result<IndexValue> {
+    if ["integer", "numeric", "double", "logical"]
+        .iter()
+        .any(|name| is_call_to(call, name, "base").unwrap_or(false))
+    {
+        // `integer()` and `integer(0)` are empty.
+        let arguments = call.arguments()?.items();
+        let is_empty = match get_arg_by_position(&arguments, 1).and_then(|arg| arg.value()) {
+            Some(length) => arguments.len() == 1 && constant_value(&length) == Some(0.0),
+            None => arguments.is_empty(),
+        };
+        return Ok(if is_empty {
+            IndexValue::Empty
         } else {
-            CIndex::Literal
+            IndexValue::Unknown
         });
     }
-    match &value {
-        AnyRExpression::RNullExpression(_) => Ok(CIndex::Empty),
-        AnyRExpression::RCall(call) => classify_c_call(call),
-        AnyRExpression::RBinaryExpression(binary)
-            if binary.operator()?.kind() == RSyntaxKind::COLON
-                && sequence_has_positive_subscript(binary)? =>
-        {
-            Ok(CIndex::Positive)
+    if !is_call_to(call, "c", "base")? {
+        return Ok(IndexValue::Unknown);
+    }
+    // One positive value is enough to remove an element. Otherwise, the
+    // least informative value decides. `NULL` adds no value, and `c()` with
+    // only `NULL` is `NULL`.
+    let arguments = call.arguments()?.items();
+    let options = ["recursive", "use.names"].map(|name| get_arg_by_name(&arguments, name));
+    let mut result = None;
+    for argument in arguments.iter() {
+        let argument = argument?;
+        if options.contains(&Some(argument.clone())) {
+            continue;
         }
-        _ if is_zero_index(&value)? => Ok(CIndex::Zero),
-        _ if is_literal(&value)? => Ok(CIndex::Literal),
-        _ => Ok(CIndex::Unknown),
+        let Some(value) = argument.value() else {
+            return Ok(IndexValue::Unknown);
+        };
+        if matches!(
+            unparenthesized(value.clone())?,
+            AnyRExpression::RNullExpression(_)
+        ) {
+            continue;
+        }
+        let value = match classify(&value)? {
+            IndexValue::NonZero => IndexValue::Other,
+            value => value,
+        };
+        result = Some(match (result, value) {
+            (_, IndexValue::Positive) => return Ok(IndexValue::Positive),
+            (None, value) => value,
+            (Some(IndexValue::Unknown), _) | (_, IndexValue::Unknown) => IndexValue::Unknown,
+            (Some(IndexValue::Other), _) | (_, IndexValue::Other) => IndexValue::Other,
+            (Some(IndexValue::Zero), _) | (_, IndexValue::Zero) => IndexValue::Zero,
+            (Some(previous), _) => previous,
+        });
+    }
+    Ok(result.unwrap_or(IndexValue::Other))
+}
+
+/// Evaluate arithmetic on numeric literals, such as `2 * 3` or `-1L`.
+pub(super) fn constant_value(expression: &AnyRExpression) -> Option<f64> {
+    match expression {
+        AnyRExpression::RParenthesizedExpression(paren) => constant_value(&paren.body().ok()?),
+        AnyRExpression::AnyRValue(AnyRValue::RIntegerValue(_) | AnyRValue::RDoubleValue(_)) => {
+            expression
+                .to_trimmed_string()
+                .trim_end_matches('L')
+                .parse()
+                .ok()
+        }
+        AnyRExpression::RUnaryExpression(unary) => {
+            let value = constant_value(&unary.argument().ok()?)?;
+            match unary.operator().ok()?.kind() {
+                RSyntaxKind::MINUS => Some(-value),
+                RSyntaxKind::PLUS => Some(value),
+                _ => None,
+            }
+        }
+        AnyRExpression::RBinaryExpression(binary) => {
+            let left = constant_value(&binary.left().ok()?)?;
+            let right = constant_value(&binary.right().ok()?)?;
+            let operator = binary.operator().ok()?;
+            match operator.kind() {
+                RSyntaxKind::PLUS => Some(left + right),
+                RSyntaxKind::MINUS => Some(left - right),
+                RSyntaxKind::MULTIPLY => Some(left * right),
+                RSyntaxKind::DIVIDE => Some(left / right),
+                RSyntaxKind::EXPONENTIATE | RSyntaxKind::EXPONENTIATE2 => Some(left.powf(right)),
+                RSyntaxKind::SPECIAL => match operator.text_trimmed() {
+                    "%%" => Some(left - (left / right).floor() * right),
+                    "%/%" => Some((left / right).floor()),
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 
-fn is_positive_subscript(number: f64) -> bool {
-    number.is_finite() && number >= 1.0
-}
-
-/// Recognize sequences that, if they yield any values, yield positive integers.
+/// Recognize sequences that, if they yield any values, yield positive
+/// integers.
 pub(super) fn is_positive_index_sequence(expression: AnyRExpression) -> anyhow::Result<bool> {
     match unparenthesized(expression)? {
         AnyRExpression::RCall(call) => Ok(call_name_and_package(&call)?.is_some_and(
@@ -169,77 +202,13 @@ pub(super) fn is_positive_index_sequence(expression: AnyRExpression) -> anyhow::
         AnyRExpression::RBinaryExpression(binary)
             if binary.operator()?.kind() == RSyntaxKind::COLON =>
         {
-            let positive_integer = |number| is_positive_subscript(number) && number.fract() == 0.0;
-            Ok(
-                numeric_literal(&binary.left()?).is_some_and(positive_integer)
-                    && numeric_literal(&binary.right()?).is_some_and(positive_integer),
-            )
+            let positive_integer = |value: Option<f64>| {
+                value.is_some_and(|value| value >= 1.0 && value.fract() == 0.0)
+            };
+            Ok(positive_integer(constant_value(&binary.left()?))
+                && positive_integer(constant_value(&binary.right()?)))
         }
         _ => Ok(false),
-    }
-}
-
-/// A `:` sequence always includes its start, but steps by one and can miss
-/// its end. For instance, `0.5:1` contains only `0.5`, which truncates to zero.
-fn sequence_has_positive_subscript(binary: &RBinaryExpression) -> anyhow::Result<bool> {
-    let start = numeric_literal(&binary.left()?);
-    if start.is_some_and(is_positive_subscript) {
-        return Ok(true);
-    }
-    let Some(end) = numeric_literal(&binary.right()?).filter(|end| is_positive_subscript(*end))
-    else {
-        return Ok(false);
-    };
-    Ok(end >= 2.0
-        || start.is_some_and(|start| start.is_finite() && (1.0 - start).ceil() <= end - start))
-}
-
-/// Recognize a literal value or a numeric expression that cannot be empty.
-pub(super) fn is_literal(expression: &AnyRExpression) -> anyhow::Result<bool> {
-    match expression {
-        AnyRExpression::RParenthesizedExpression(paren) => is_literal(&paren.body()?),
-        AnyRExpression::AnyRValue(
-            AnyRValue::RIntegerValue(_)
-            | AnyRValue::RDoubleValue(_)
-            | AnyRValue::RComplexValue(_)
-            | AnyRValue::RStringValue(_),
-        )
-        | AnyRExpression::RNaExpression(_)
-        | AnyRExpression::RNullExpression(_)
-        | AnyRExpression::RTrueExpression(_)
-        | AnyRExpression::RFalseExpression(_)
-        | AnyRExpression::RInfExpression(_)
-        | AnyRExpression::RNanExpression(_) => Ok(true),
-        expression @ AnyRExpression::RBinaryExpression(_) => {
-            is_nonempty_numeric_expression(expression)
-        }
-        AnyRExpression::RCall(call) => Ok(!matches!(classify_c_call(call)?, CIndex::Unknown)),
-        AnyRExpression::RUnaryExpression(unary) => Ok(matches!(
-            unary.operator()?.kind(),
-            RSyntaxKind::PLUS | RSyntaxKind::MINUS
-        ) && is_literal(&unary.argument()?)?),
-        _ => Ok(false),
-    }
-}
-
-/// Read a decimal integer or double as `f64`, including `L` suffixes, unary
-/// signs, and parentheses.
-pub(super) fn numeric_literal(expression: &AnyRExpression) -> Option<f64> {
-    match expression {
-        AnyRExpression::RParenthesizedExpression(paren) => numeric_literal(&paren.body().ok()?),
-        AnyRExpression::AnyRValue(AnyRValue::RIntegerValue(_) | AnyRValue::RDoubleValue(_)) => {
-            expression
-                .to_trimmed_string()
-                .trim_end_matches('L')
-                .parse()
-                .ok()
-        }
-        AnyRExpression::RUnaryExpression(unary) => match unary.operator().ok()?.kind() {
-            RSyntaxKind::MINUS => Some(-numeric_literal(&unary.argument().ok()?)?),
-            RSyntaxKind::PLUS => numeric_literal(&unary.argument().ok()?),
-            _ => None,
-        },
-        _ => None,
     }
 }
 

@@ -5,7 +5,7 @@ use biome_rowan::{AstNode, AstSeparatedList};
 use oak_core::syntax_ext::RIdentifierExt;
 
 use super::literal_index::{
-    call_name_and_package, has_single_variable_argument, is_literal, is_zero_index, unparenthesized,
+    IndexValue, call_name_and_package, classify, has_single_variable_argument, unparenthesized,
 };
 use super::nonempty_guard::{IndexStatus, check_identifier_index};
 use super::variable_index::VariableIndex;
@@ -112,13 +112,11 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
                     }
                 }
             }
-            _ => {
-                let zero = is_zero_index(&operand)?;
-                if !zero && is_literal(&operand)? {
-                    continue;
-                }
-                zero
-            }
+            _ => match classify(&operand)? {
+                IndexValue::Zero => true,
+                IndexValue::Empty | IndexValue::Unknown => false,
+                IndexValue::Positive | IndexValue::NonZero | IndexValue::Other => continue,
+            },
         };
         let (message, suggestion) = if zero_index {
             (

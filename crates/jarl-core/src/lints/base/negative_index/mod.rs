@@ -31,7 +31,8 @@ mod tests {
             "x[-c(idx, c(1, 2))]",
             "x[-c(idx, 1:3)]",
             "x[-c(idx, 0:1)]",
-            // Constant arithmetic is recognized recursively, without evaluating it.
+            "x[-c(idx, 2 * 3)]",
+            // Constant arithmetic is evaluated.
             "x[-(2 * 3)]",
             "x[-(1 + 2)]",
             "x[-(3 - 1L)]",
@@ -270,6 +271,47 @@ mod tests {
           |
         1 | x[-(0:0)]
           |   ------ The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
+        Found 1 error.
+        ");
+        // R truncates subscripts toward zero, so these select nothing too.
+        assert_snapshot!(snapshot_lint("x[-0.5]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-0.5]
+          |   ---- The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x[-(1 - 1)]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-(1 - 1)]
+          |   -------- The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x[-(0.5:1)]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-(0.5:1)]
+          |   -------- The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x[-c(0.5, 0)]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-c(0.5, 0)]
+          |   ---------- The negated index is zero, so it selects no elements.
           |
           = help: Handle zero indices explicitly or use a logical index.
         Found 1 error.
@@ -952,6 +994,16 @@ mod tests {
           = help: Handle zero indices explicitly or use a logical index.
         Found 1 error.
         ");
+        assert_snapshot!(snapshot_lint("idx <- 2 - 2; x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:17
+          |
+        1 | idx <- 2 - 2; x[-idx]
+          |                 ---- The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
+        Found 1 error.
+        ");
         assert_snapshot!(snapshot_lint("idx <- -c(0, 0); x[-idx]"), @"
         warning: negative_index
          --> <test>:1:20
@@ -997,9 +1049,9 @@ mod tests {
          --> <test>:1:18
           |
         1 | idx <- c(0.5); x[-idx]
-          |                  ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                  ---- The negated index is zero, so it selects no elements.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Handle zero indices explicitly or use a logical index.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 1; idx <- (+(-((0L)))); if (length(idx)) x[-idx]"), @"

@@ -4,8 +4,8 @@ use biome_rowan::{AstNode, AstSeparatedList, TextSize, WalkEvent};
 use oak_core::syntax_ext::RIdentifierExt;
 
 use super::literal_index::{
-    call_name_and_package, has_single_variable_argument, is_call_to, is_positive_index_sequence,
-    is_safe_assigned_index, is_zero_index, numeric_literal, unparenthesized,
+    IndexValue, call_name_and_package, classify, constant_value, has_single_variable_argument,
+    is_call_to, is_positive_index_sequence, unparenthesized,
 };
 use super::variable_index::{VariableIndex, written_name};
 
@@ -34,11 +34,10 @@ pub(super) fn check_identifier_index(
     // A length check accepts zero values. Check the assignment first so
     // `idx <- c(0, 0); if (length(idx)) x[-idx]` still warns.
     if let Some(value) = target.preceding_assignment(unary)? {
-        if is_zero_index(&value)? {
-            return Ok(IndexStatus::Zero);
-        }
-        if is_safe_assigned_index(&value)? {
-            return Ok(IndexStatus::Safe);
+        match classify(&value)? {
+            IndexValue::Zero => return Ok(IndexStatus::Zero),
+            IndexValue::Positive | IndexValue::NonZero => return Ok(IndexStatus::Safe),
+            IndexValue::Empty | IndexValue::Other | IndexValue::Unknown => {}
         }
     }
     target.guarded_index(unary)
@@ -366,9 +365,9 @@ impl Target<'_> {
         // Keep the operand order: `length(idx) > 1` becomes `0 > 1`, while
         // `1 < length(idx)` becomes `1 < 0`.
         let (expression, number, left_at_zero, right_at_zero) =
-            if let Some(number) = numeric_literal(&right) {
+            if let Some(number) = constant_value(&right) {
                 (left, number, 0.0, number)
-            } else if let Some(number) = numeric_literal(&left) {
+            } else if let Some(number) = constant_value(&left) {
                 (right, number, number, 0.0)
             } else {
                 return Ok(IndexStatus::Unknown);
