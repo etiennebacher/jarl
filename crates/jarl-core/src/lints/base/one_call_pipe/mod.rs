@@ -59,8 +59,14 @@ mod tests {
             "x %>% y",
             "x |> 1",
             "x %>% { sum(.) + mean(.) }",
+            "x %>% { sum(.) }",
+            "x %>% (function(y) sum(y))",
             "x |> f",
             "x %>% identity",
+            "f(x) %>% sum",
+            "x %>% sum() %>% .[1]",
+            "x %>% sum() %>% .$a",
+            "DT[x > 5, sum(y)] %>% .[, .SD[1], by = key1]",
             "x %other% f()",
             "x <- y",
         ] {
@@ -117,19 +123,6 @@ mod tests {
           |
         1 | x %T>% sum()
           | ------------ Avoid using a pipe for an expression with only one function call.
-          |
-          = help: Use a regular function call instead.
-        Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("x %>% { sum(.) }"),
-            @"
-        warning: one_call_pipe
-         --> <test>:1:1
-          |
-        1 | x %>% { sum(.) }
-          | ---------------- Avoid using a pipe for an expression with only one function call.
           |
           = help: Use a regular function call instead.
         Found 1 error.

@@ -58,12 +58,12 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
         return Ok(None);
     }
     let right = right?;
-    if let AnyRExpression::RCall(call) = &right {
-        // Calls with explicit RHS arguments are idiomatic in pipes, e.g.
-        // `df |> select(x)`, so leave them alone regardless of call count.
-        if !call.arguments()?.items().is_empty() {
-            return Ok(None);
-        }
+    // Report only a call with no arguments, such as `x |> sum()`.
+    let AnyRExpression::RCall(call) = &right else {
+        return Ok(None);
+    };
+    if !call.arguments()?.items().is_empty() {
+        return Ok(None);
     }
 
     // Only inspect the outermost pipe in a chain. Its subtree includes all
@@ -97,7 +97,7 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
     // variants have extra semantics that a plain call would lose.
     let fixable_pipe = operator.kind() == RSyntaxKind::PIPE
         || (operator.kind() == RSyntaxKind::SPECIAL && operator.text_trimmed() == "%>%");
-    let replacement = pipe_replacement(ast, left?, right, fixable_pipe)?;
+    let replacement = pipe_replacement(ast, left?, call, fixable_pipe)?;
 
     let fix = match &replacement {
         Some(replacement) => Fix::new(range, replacement.clone(), false),
@@ -121,7 +121,7 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
 fn pipe_replacement(
     ast: &RBinaryExpression,
     left: AnyRExpression,
-    right: AnyRExpression,
+    call: &RCall,
     fixable_pipe: bool,
 ) -> anyhow::Result<Option<String>> {
     // Don't suggest a fix that either changes special-pipe semantics or
@@ -130,9 +130,6 @@ fn pipe_replacement(
         return Ok(None);
     }
 
-    let AnyRExpression::RCall(call) = right else {
-        return Ok(None);
-    };
     let has_placeholder = call
         .syntax()
         .descendants()
