@@ -224,6 +224,9 @@ mod tests {
             // Unrelated writes and writes on paths that do not reach the index preserve the guard.
             "if (length(idx) > 0) { other <- NULL; x[-idx] }",
             "if (length(idx) > 0) { f(idx = NULL); x[-idx] }",
+            "if (length(idx) > 0) { assign('other', NULL); x[-idx] }",
+            // The result is written after the index is evaluated.
+            "if (length(idx) > 0) assign('idx', x[-idx])",
             "if (length(idx) > 0) { f <- function() idx <- NULL; x[-idx] }",
             "if (length(idx) > 0) {
   if (flag) {
@@ -1168,6 +1171,45 @@ mod tests {
 
     #[test]
     fn test_lint_negative_index_invalidated_guards() {
+        assert_snapshot!(
+            snapshot_lint("if (length(idx) > 0) { idx %<>% setdiff(drop); x[-idx] }"),
+            @"
+        warning: negative_index
+         --> <test>:1:50
+          |
+        1 | if (length(idx) > 0) { idx %<>% setdiff(drop); x[-idx] }
+          |                                                  ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("if (length(idx) > 0) { assign('idx', integer()); x[-idx] }"),
+            @"
+        warning: negative_index
+         --> <test>:1:52
+          |
+        1 | if (length(idx) > 0) { assign('idx', integer()); x[-idx] }
+          |                                                    ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("stopifnot(length(idx) > 0); base::assign(value = f(), x = 'idx'); x[-idx]"),
+            @"
+        warning: negative_index
+         --> <test>:1:69
+          |
+        1 | stopifnot(length(idx) > 0); base::assign(value = f(), x = 'idx'); x[-idx]
+          |                                                                     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        "
+        );
         // Reassignment invalidates earlier evidence, including from an enclosing block.
         assert_snapshot!(snapshot_lint("idx <- 0; idx <- get_indices(); x[-idx]"), @"
         warning: negative_index

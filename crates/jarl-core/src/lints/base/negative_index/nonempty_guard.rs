@@ -594,7 +594,8 @@ impl Target<'_> {
             }
             // An assignment containing the use hasn't written its result yet:
             // `if (length(idx) > 0) idx <- x[-idx]` still has the checked value.
-            if RBinaryExpression::can_cast(node.kind()) && node.text_trimmed_range().end() > end {
+            // A `for` loop is different: it writes its variable before the body.
+            if !RForStatement::can_cast(node.kind()) && node.text_trimmed_range().end() > end {
                 continue;
             }
             return Ok(true);

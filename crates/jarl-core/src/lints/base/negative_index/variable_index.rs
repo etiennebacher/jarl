@@ -8,7 +8,7 @@ use oak_core::syntax_ext::RIdentifierExt;
 
 use super::literal_index::{is_call_to, unparenthesized};
 use super::nonempty_guard::always_exits;
-use crate::utils::get_arg_by_position;
+use crate::utils::{get_arg, get_arg_by_position};
 
 /// Positions in a file where each variable is written or may be checked.
 ///
@@ -124,8 +124,9 @@ fn guard_part(node: &RSyntaxNode) -> Option<RSyntaxNode> {
         .then(|| call.into_syntax())
 }
 
-/// Returns the variable that `node` writes, if `node` is an assignment or a
-/// `for` loop. A `for` loop assigns its index variable on each iteration.
+/// Returns the variable that `node` writes, if `node` is an assignment, an
+/// `assign()` call with a literal name, or a `for` loop. A `for` loop assigns
+/// its index variable on each iteration.
 pub(super) fn written_name(node: &RSyntaxNode) -> Option<String> {
     if let Some(for_statement) = RForStatement::cast_ref(node) {
         return match for_statement.variable().ok()? {
@@ -133,12 +134,27 @@ pub(super) fn written_name(node: &RSyntaxNode) -> Option<String> {
             _ => None,
         };
     }
+    if let Some(call) = RCall::cast_ref(node) {
+        if !is_call_to(&call, "assign", "base").ok()? {
+            return None;
+        }
+        let name = get_arg(&call, &["x", "value"], "x")?.value()?;
+        return match name {
+            AnyRExpression::AnyRValue(AnyRValue::RStringValue(string)) => {
+                Some(string.inner_string_text().ok()?.to_string())
+            }
+            _ => None,
+        };
+    }
     let binary = RBinaryExpression::cast_ref(node)?;
-    let target = match binary.operator().ok()?.kind() {
+    let operator = binary.operator().ok()?;
+    let target = match operator.kind() {
         RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL => {
             binary.left().ok()?
         }
         RSyntaxKind::ASSIGN_RIGHT | RSyntaxKind::SUPER_ASSIGN_RIGHT => binary.right().ok()?,
+        // magrittr's assignment pipe writes its result back to the left side.
+        RSyntaxKind::SPECIAL if operator.text_trimmed() == "%<>%" => binary.left().ok()?,
         _ => return None,
     };
     modified_name(target).ok().flatten()
