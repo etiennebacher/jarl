@@ -1,7 +1,8 @@
-mod literal_index;
+mod index_value;
 pub(crate) mod negative_index;
-mod nonempty_guard;
-mod variable_index;
+mod reference_status;
+mod syntax;
+mod variable_positions;
 
 #[cfg(test)]
 mod tests {

@@ -3,12 +3,12 @@ use crate::rule_set::Rule;
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
-use super::literal_index::{
-    IndexValue, call_name_and_package, classify, has_single_reference_argument, reference,
-    unparenthesized,
+use super::index_value::{IndexStatus, IndexValue, classify};
+use super::reference_status::reference_status;
+use super::syntax::{
+    call_name_and_package, has_single_reference_argument, reference, unparenthesized,
 };
-use super::nonempty_guard::{IndexStatus, check_reference_index};
-use super::variable_index::VariableIndex;
+use super::variable_positions::VariablePositions;
 
 /// <!-- docs: start -->
 /// Version added: unreleased
@@ -105,8 +105,8 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
         let status = match reference(&operand) {
             Some(reference) => {
                 let is_group_size = position == 0 && index_count <= 2 && reference.text == ".N";
-                let variables = VariableIndex::for_node(ast.syntax());
-                match check_reference_index(&unary, reference, &variables)? {
+                let variables = VariablePositions::for_node(ast.syntax());
+                match reference_status(&unary, reference, &variables)? {
                     IndexStatus::Safe => continue,
                     // Exempt `.N` only after checking for an explicit zero assignment.
                     IndexStatus::Unknown if is_group_size => continue,

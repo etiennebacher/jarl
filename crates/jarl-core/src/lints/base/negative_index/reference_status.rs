@@ -1,32 +1,21 @@
-use crate::utils::{Formals, StatementsExt, get_arg, get_arg_by_name};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList, TextSize, WalkEvent};
 use oak_core::syntax_ext::RIdentifierExt;
 
-use super::literal_index::{
-    IndexValue, Reference, call_name_and_package, classify, constant_value,
-    has_single_reference_argument, is_call_to, is_positive_index_sequence, reference,
-    unparenthesized,
+use super::index_value::{
+    IndexStatus, IndexValue, classify, constant_value, is_positive_index_sequence,
 };
-use super::variable_index::{VariableIndex, written_name};
+use super::syntax::{
+    Reference, always_exits, call_name_and_package, has_single_reference_argument, is_call_to,
+    reference, unparenthesized,
+};
+use super::variable_positions::{VariablePositions, written_name};
+use crate::utils::{Formals, get_arg, get_arg_by_name};
 
-/// What is known about a negated variable where it is used.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum IndexStatus {
-    /// The variable can't be empty or zero.
-    Safe,
-    /// The variable is zero.
-    Zero,
-    /// The variable is empty.
-    Empty,
-    /// Nothing is known.
-    Unknown,
-}
-
-pub(super) fn check_reference_index(
+pub(super) fn reference_status(
     unary: &RUnaryExpression,
     reference: Reference,
-    variables: &VariableIndex,
+    variables: &VariablePositions,
 ) -> anyhow::Result<IndexStatus> {
     let target = Target {
         name: reference.text,
@@ -73,7 +62,7 @@ struct Target<'a> {
     /// The variable whose writes can change the reference, such as `obj`.
     root: String,
     position: TextSize,
-    variables: &'a VariableIndex,
+    variables: &'a VariablePositions,
 }
 
 impl Target<'_> {
@@ -696,44 +685,4 @@ fn statement_at(statements: &RStatementList, position: TextSize) -> Option<AnyRE
         .ancestors()
         .find(|node| node.parent().as_ref() == Some(statements.syntax()))?;
     RExpressionStatement::cast(item)?.expression().ok()
-}
-
-/// Require an unconditional exit from this branch. Inspect only statements
-/// that run here: a nested function, a loop, or an arbitrary call may contain
-/// an exit without preventing the next statement from running.
-pub(super) fn always_exits(expression: AnyRExpression) -> anyhow::Result<bool> {
-    match unparenthesized(expression)? {
-        AnyRExpression::RBreakExpression(_) | AnyRExpression::RNextExpression(_) => Ok(true),
-        AnyRExpression::RCall(call) => is_exit_call(&call),
-        AnyRExpression::RBracedStatements(braced) => {
-            for expression in braced.expressions() {
-                if always_exits(expression)? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }
-        AnyRExpression::RIfStatement(statement) => match statement.else_clause() {
-            Some(else_clause) => Ok(always_exits(statement.consequence()?)?
-                && always_exits(else_clause.alternative()?)?),
-            None => Ok(false),
-        },
-        _ => Ok(false),
-    }
-}
-
-fn is_exit_call(call: &RCall) -> anyhow::Result<bool> {
-    let Some((name, package)) = call_name_and_package(call)? else {
-        return Ok(false);
-    };
-    let expected_package = match name.as_str() {
-        "return" | "stop" | ".Defunct" | "q" | "quit" => "base",
-        "abort" => "rlang",
-        "cli_abort" => "cli",
-        "skip" => "testthat",
-        _ => return Ok(false),
-    };
-    Ok(package
-        .as_deref()
-        .is_none_or(|actual| actual == expected_package))
 }

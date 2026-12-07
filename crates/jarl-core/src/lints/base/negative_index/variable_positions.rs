@@ -6,8 +6,7 @@ use air_r_syntax::*;
 use biome_rowan::{AstNode, TextRange, TextSize};
 use oak_core::syntax_ext::RIdentifierExt;
 
-use super::literal_index::{is_call_to, unparenthesized};
-use super::nonempty_guard::always_exits;
+use super::syntax::{always_exits, is_call_to, unparenthesized};
 use crate::utils::{get_arg, get_arg_by_position};
 
 /// Positions in a file where each variable is written or may be checked.
@@ -15,7 +14,7 @@ use crate::utils::{get_arg, get_arg_by_position};
 /// Walking back through every earlier statement for each negative index takes
 /// time proportional to the file size for each index. This index is built once
 /// per file, so the checks can jump to the few statements that matter.
-pub(super) struct VariableIndex {
+pub(super) struct VariablePositions {
     root: RSyntaxNode,
     /// Starts of assignments and `for` loops that write each variable.
     writes: HashMap<String, Vec<TextSize>>,
@@ -25,13 +24,13 @@ pub(super) struct VariableIndex {
     guards: HashMap<String, Vec<TextSize>>,
 }
 
-impl VariableIndex {
+impl VariablePositions {
     /// Returns the index for the file containing `node`. Each thread keeps
     /// the index of the last file it checked, and builds a new one when
     /// `node` belongs to another file.
     pub(super) fn for_node(node: &RSyntaxNode) -> Rc<Self> {
         thread_local! {
-            static LAST: RefCell<Option<Rc<VariableIndex>>> = const { RefCell::new(None) };
+            static LAST: RefCell<Option<Rc<VariablePositions>>> = const { RefCell::new(None) };
         }
         let root = node.ancestors().last().unwrap_or_else(|| node.clone());
         LAST.with_borrow_mut(|last| match last {
