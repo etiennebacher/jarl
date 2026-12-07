@@ -1,4 +1,4 @@
-use crate::utils::{argument_name, get_arg_by_position};
+use crate::utils::{get_arg_by_name, get_arg_by_position};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 use oak_core::syntax_ext::{AnyRSelectorExt, RIdentifierExt};
@@ -106,13 +106,12 @@ fn classify_c_call(call: &RCall) -> anyhow::Result<CIndex> {
     if !is_call_to(call, "c", "base")? {
         return Ok(CIndex::Unknown);
     }
+    let arguments = call.arguments()?.items();
+    let options = ["recursive", "use.names"].map(|name| get_arg_by_name(&arguments, name));
     let mut result = CIndex::Empty;
-    for arg in call.arguments()?.items() {
+    for arg in arguments.iter() {
         let arg = arg?;
-        if matches!(
-            argument_name(&arg).as_deref(),
-            Some("recursive" | "use.names")
-        ) {
+        if options.contains(&Some(arg.clone())) {
             continue;
         }
         let Some(value) = arg.value() else {

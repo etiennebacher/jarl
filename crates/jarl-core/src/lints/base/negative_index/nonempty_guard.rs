@@ -1,6 +1,6 @@
 use crate::utils::{StatementsExt, get_arg_by_name};
 use air_r_syntax::*;
-use biome_rowan::{AstNode, TextSize, WalkEvent};
+use biome_rowan::{AstNode, AstSeparatedList, TextSize, WalkEvent};
 use oak_core::syntax_ext::RIdentifierExt;
 
 use super::literal_index::{
@@ -9,120 +9,490 @@ use super::literal_index::{
 };
 use super::variable_index::{VariableIndex, written_name};
 
-#[derive(PartialEq, Eq)]
-pub(super) enum IdentifierIndex {
+/// What is known about a negated variable where it is used.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum IndexStatus {
+    /// The variable can't be empty or zero.
     Safe,
-    DefiniteZero,
-    Unguarded,
+    /// The variable is zero.
+    Zero,
+    /// Nothing is known.
+    Unknown,
 }
 
 pub(super) fn check_identifier_index(
     unary: &RUnaryExpression,
     identifier: &RIdentifier,
-    writes: &VariableIndex,
-) -> anyhow::Result<IdentifierIndex> {
-    let name = identifier.name_text();
-    let position = unary.range().start();
+    variables: &VariableIndex,
+) -> anyhow::Result<IndexStatus> {
+    let target = Target {
+        name: identifier.name_text(),
+        position: unary.range().start(),
+        variables,
+    };
 
     // A length check accepts zero values. Check the assignment first so
     // `idx <- c(0, 0); if (length(idx)) x[-idx]` still warns.
-    if let Some(value) = preceding_assignment(unary, &name, position, writes)? {
+    if let Some(value) = target.preceding_assignment(unary)? {
         if is_zero_index(&value)? {
-            return Ok(IdentifierIndex::DefiniteZero);
+            return Ok(IndexStatus::Zero);
         }
         if is_safe_assigned_index(&value)? {
-            return Ok(IdentifierIndex::Safe);
+            return Ok(IndexStatus::Safe);
         }
     }
-
-    guarded_index(unary, &name, position, writes)
+    target.guarded_index(unary)
 }
 
-/// Find the preceding direct assignment, stopping at any intervening write
-/// whose value cannot be established.
-fn preceding_assignment(
-    unary: &RUnaryExpression,
-    name: &str,
+/// A negated variable and the position where it is used.
+struct Target<'a> {
+    name: String,
     position: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<Option<AnyRExpression>> {
-    for (ancestor, end) in index_ancestors(unary) {
-        let Some(statements) = RStatementList::cast(ancestor) else {
-            continue;
+    variables: &'a VariableIndex,
+}
+
+impl Target<'_> {
+    /// Find the preceding direct assignment, stopping at any intervening write
+    /// whose value cannot be established.
+    fn preceding_assignment(
+        &self,
+        unary: &RUnaryExpression,
+    ) -> anyhow::Result<Option<AnyRExpression>> {
+        for (ancestor, end) in index_ancestors(unary) {
+            let Some(statements) = RStatementList::cast(ancestor) else {
+                continue;
+            };
+            // Only the last statement that writes the variable can hold its value.
+            let Some(statement) = self.last_writing_statement(&statements, end)? else {
+                continue;
+            };
+            if statement.range().end() <= self.position
+                && let AnyRExpression::RBinaryExpression(binary) =
+                    unparenthesized(statement.clone())?
+            {
+                return self.assigned_value(&binary);
+            }
+            return Ok(None);
+        }
+        Ok(None)
+    }
+
+    /// Recognize a direct local assignment to the variable. Replacement and
+    /// conditional assignments can invalidate earlier values without proving
+    /// a new one.
+    fn assigned_value(&self, binary: &RBinaryExpression) -> anyhow::Result<Option<AnyRExpression>> {
+        let (target, value) = match binary.operator()?.kind() {
+            RSyntaxKind::ASSIGN | RSyntaxKind::EQUAL => (binary.left()?, binary.right()?),
+            RSyntaxKind::ASSIGN_RIGHT => (binary.right()?, binary.left()?),
+            _ => return Ok(None),
         };
-        // Only the last statement that writes the variable can hold its value.
-        let Some(statement) = last_writing_statement(&statements, name, end, writes)? else {
-            continue;
+        Ok(target
+            .as_r_identifier()
+            .is_some_and(|identifier| identifier.name_text() == self.name)
+            .then_some(value))
+    }
+
+    /// Look for a guard or an enclosing condition that proves the variable is
+    /// nonempty or zero.
+    fn guarded_index(&self, unary: &RUnaryExpression) -> anyhow::Result<IndexStatus> {
+        let mut result = IndexStatus::Unknown;
+        for (ancestor, end) in index_ancestors(unary) {
+            let status = if let Some(statements) = RStatementList::cast_ref(&ancestor) {
+                if result == IndexStatus::Unknown && self.has_preceding_guard(&statements, end)? {
+                    IndexStatus::Safe
+                } else {
+                    IndexStatus::Unknown
+                }
+            } else if let Some(statement) = RForStatement::cast_ref(&ancestor) {
+                if self.for_index_is_positive(&statement, end)? {
+                    IndexStatus::Safe
+                } else {
+                    IndexStatus::Unknown
+                }
+            } else if let Some((condition, branch, truth)) =
+                enclosing_condition(&ancestor, self.position)?
+            {
+                self.branch_status(condition, branch, truth, end)?
+            } else {
+                IndexStatus::Unknown
+            };
+            match status {
+                IndexStatus::Zero => return Ok(IndexStatus::Zero),
+                IndexStatus::Safe => result = IndexStatus::Safe,
+                IndexStatus::Unknown => {}
+            }
+        }
+        Ok(result)
+    }
+
+    /// A `for` loop rebinds its own index on each iteration. Scan only the
+    /// body: a write after the use in this iteration doesn't affect the next
+    /// binding.
+    fn for_index_is_positive(
+        &self,
+        statement: &RForStatement,
+        end: TextSize,
+    ) -> anyhow::Result<bool> {
+        let AnyRForVariable::RIdentifier(variable) = statement.variable()? else {
+            return Ok(false);
         };
-        if statement.range().end() <= position
-            && let AnyRExpression::RBinaryExpression(binary) = unparenthesized(statement.clone())?
+        if variable.name_text() != self.name {
+            return Ok(false);
+        }
+        let body = statement.body()?;
+        Ok(body.range().contains(self.position)
+            && is_positive_index_sequence(statement.sequence()?)?
+            && !self.has_write(body.syntax(), end)?)
+    }
+
+    /// Evidence from a condition applies only while the checked value is
+    /// unchanged.
+    fn branch_status(
+        &self,
+        condition: AnyRExpression,
+        branch: AnyRExpression,
+        truth: bool,
+        end: TextSize,
+    ) -> anyhow::Result<IndexStatus> {
+        let status = self.condition_status(condition.clone(), truth, false)?;
+        if status == IndexStatus::Unknown
+            || self.has_write(condition.syntax(), condition.range().end())?
+            || self.has_write(branch.syntax(), end)?
         {
-            return assigned_value(&binary, name);
+            return Ok(IndexStatus::Unknown);
         }
-        return Ok(None);
+        Ok(status)
     }
-    Ok(None)
-}
 
-/// Recognize a direct local assignment to the index variable. Replacement and
-/// conditional assignments can invalidate earlier values without proving a new one.
-fn assigned_value(
-    binary: &RBinaryExpression,
-    name: &str,
-) -> anyhow::Result<Option<AnyRExpression>> {
-    let (target, value) = match binary.operator()?.kind() {
-        RSyntaxKind::ASSIGN | RSyntaxKind::EQUAL => (binary.left()?, binary.right()?),
-        RSyntaxKind::ASSIGN_RIGHT => (binary.right()?, binary.left()?),
-        _ => return Ok(None),
-    };
-    Ok(target
-        .as_r_identifier()
-        .is_some_and(|identifier| identifier.name_text() == name)
-        .then_some(value))
-}
-
-/// Look for a guard or an enclosing condition that proves the index is zero.
-fn guarded_index(
-    unary: &RUnaryExpression,
-    name: &str,
-    position: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<IdentifierIndex> {
-    let mut result = IdentifierIndex::Unguarded;
-    for (ancestor, end) in index_ancestors(unary) {
-        if let Some(statements) = RStatementList::cast_ref(&ancestor) {
-            if result != IdentifierIndex::Safe
-                && has_preceding_guard(&statements, name, position, end, writes)?
-            {
-                result = IdentifierIndex::Safe;
-            }
-            continue;
-        }
-        let branch = match AnyRExpression::cast_ref(&ancestor) {
-            Some(AnyRExpression::RIfStatement(statement)) => {
-                if_index_status(&statement, name, position, end, writes)?
-            }
-            Some(AnyRExpression::RWhileStatement(statement)) => {
-                while_index_status(&statement, name, position, end, writes)?
-            }
-            Some(AnyRExpression::RForStatement(statement))
-                if for_index_is_positive(&statement, name, position, end, writes)? =>
-            {
-                IdentifierIndex::Safe
-            }
-            _ => IdentifierIndex::Unguarded,
+    /// Look backward for a guard, stopping at a write that would invalidate
+    /// it. When the use is in a loop, `end` also includes writes that affect
+    /// later iterations. A check after the use can't protect it.
+    fn has_preceding_guard(
+        &self,
+        statements: &RStatementList,
+        end: TextSize,
+    ) -> anyhow::Result<bool> {
+        // A guard counts only if no later statement writes the variable. The
+        // writing statement itself can still be a guard: writes on its exiting
+        // path don't matter.
+        let range = statements.syntax().text_trimmed_range();
+        let lower = match self.last_writing_statement(statements, end)? {
+            Some(statement) => statement.range().start(),
+            None => range.start(),
         };
-        match branch {
-            IdentifierIndex::DefiniteZero => return Ok(IdentifierIndex::DefiniteZero),
-            IdentifierIndex::Safe => result = IdentifierIndex::Safe,
-            IdentifierIndex::Unguarded => {}
+        let mut upper = range.end().min(end);
+        while let Some(candidate) = self.variables.last_guard(&self.name, lower, upper) {
+            let Some(statement) = statement_at(statements, candidate) else {
+                upper = candidate;
+                continue;
+            };
+            if statement.range().end() <= self.position {
+                let guarded = match unparenthesized(statement.clone())? {
+                    AnyRExpression::RIfStatement(statement) => {
+                        self.is_early_exit_guard(&statement)?
+                    }
+                    AnyRExpression::RCall(call) => self.is_stopifnot_guard(&call)?,
+                    _ => false,
+                };
+                if guarded {
+                    return Ok(true);
+                }
+            }
+            upper = statement.range().start();
+        }
+        Ok(false)
+    }
+
+    /// Find the last statement in `statements` that writes the variable
+    /// before `end`. Use the index to jump between candidate statements
+    /// instead of checking every statement.
+    fn last_writing_statement(
+        &self,
+        statements: &RStatementList,
+        end: TextSize,
+    ) -> anyhow::Result<Option<AnyRExpression>> {
+        let range = statements.syntax().text_trimmed_range();
+        let mut upper = range.end().min(end);
+        while let Some(candidate) = self.variables.last_write(&self.name, range.start(), upper) {
+            let Some(statement) = statement_at(statements, candidate) else {
+                upper = candidate;
+                continue;
+            };
+            if self.has_write(statement.syntax(), end)? {
+                return Ok(Some(statement));
+            }
+            upper = statement.range().start();
+        }
+        Ok(None)
+    }
+
+    /// An early exit protects later uses when the condition on the surviving
+    /// path proves the variable is nonempty and that path keeps the variable.
+    /// Writes in the exiting branch can't affect code after the `if`.
+    fn is_early_exit_guard(&self, statement: &RIfStatement) -> anyhow::Result<bool> {
+        let condition = statement.condition()?;
+        if self.has_write(condition.syntax(), condition.range().end())? {
+            return Ok(false);
+        }
+        let consequence = statement.consequence()?;
+        let alternative = statement
+            .else_clause()
+            .map(|clause| clause.alternative())
+            .transpose()?;
+
+        // Select the path that can reach the next statement. For example,
+        // `if (!length(idx)) stop("empty")` survives when the condition is false.
+        let surviving_branch = if always_exits(consequence.clone())?
+            && self.condition_status(condition.clone(), false, false)? == IndexStatus::Safe
+        {
+            alternative
+        } else if let Some(alternative) = alternative
+            && always_exits(alternative)?
+            && self.condition_status(condition, true, false)? == IndexStatus::Safe
+        {
+            Some(consequence)
+        } else {
+            return Ok(false);
+        };
+
+        // A surviving branch can invalidate the check, as in
+        // `if (!length(idx)) stop("empty") else idx <- f()`.
+        match surviving_branch {
+            Some(branch) => Ok(!self.has_write(branch.syntax(), branch.range().end())?),
+            None => Ok(true),
         }
     }
-    Ok(result)
+
+    /// A successful assertion protects later statements only if an empty
+    /// variable would fail it. `stopifnot(idx > 0)` accepts empty vectors,
+    /// whereas `stopifnot(length(idx) > 0)` and `stopifnot(any(idx > 0))`
+    /// reject them.
+    fn is_stopifnot_guard(&self, call: &RCall) -> anyhow::Result<bool> {
+        if !is_call_to(call, "stopifnot", "base")?
+            || self.has_write(call.syntax(), call.range().end())?
+        {
+            return Ok(false);
+        }
+        let arguments = call.arguments()?.items();
+        // These control how assertions are evaluated; they aren't ordinary
+        // assertions. Don't infer facts for these call forms.
+        if ["exprs", "exprObject", "local"]
+            .iter()
+            .any(|name| get_arg_by_name(&arguments, name).is_some())
+        {
+            return Ok(false);
+        }
+        let mut guarded = false;
+        for argument in arguments {
+            let Some(condition) = argument?.value() else {
+                return Ok(false);
+            };
+            guarded |= self.condition_status(condition, true, true)? == IndexStatus::Safe;
+        }
+        Ok(guarded)
+    }
+
+    /// Determine what observing `truth` for this condition proves about the
+    /// variable. Negation reverses the truth value. `allow_empty` marks
+    /// assertions such as `stopifnot(idx > 0)`, which also accept `logical(0)`.
+    fn condition_status(
+        &self,
+        condition: AnyRExpression,
+        truth: bool,
+        allow_empty: bool,
+    ) -> anyhow::Result<IndexStatus> {
+        match unparenthesized(condition)? {
+            // A length of zero can't enter the true branch of `if (length(idx))`.
+            AnyRExpression::RCall(call) => {
+                let guarded = truth && (self.is_length(&call)? || self.is_any_guard(&call)?);
+                Ok(if guarded {
+                    IndexStatus::Safe
+                } else {
+                    IndexStatus::Unknown
+                })
+            }
+            AnyRExpression::RUnaryExpression(unary)
+                if unary.operator()?.kind() == RSyntaxKind::BANG =>
+            {
+                self.condition_status(unary.argument()?, !truth, allow_empty)
+            }
+            AnyRExpression::RBinaryExpression(binary) => {
+                let operator = binary.operator()?.kind();
+                if !matches!(operator, RSyntaxKind::AND2 | RSyntaxKind::OR2) {
+                    return self.comparison_status(&binary, truth, allow_empty);
+                }
+                // Short-circuit operators always return a scalar, even inside
+                // `stopifnot()`, so their operands can't pass as empty results.
+                let left = self.condition_status(binary.left()?, truth, false)?;
+                let right = || self.condition_status(binary.right()?, truth, false);
+                // A false `&&` or a true `||` can come from either operand, so
+                // both must support the same conclusion. A true `&&` or a false
+                // `||` needs both operands, so either one is enough.
+                let requires_both = matches!(
+                    (operator, truth),
+                    (RSyntaxKind::AND2, false) | (RSyntaxKind::OR2, true)
+                );
+                if requires_both {
+                    return Ok(if left != IndexStatus::Unknown && left == right()? {
+                        left
+                    } else {
+                        IndexStatus::Unknown
+                    });
+                }
+                if left == IndexStatus::Zero {
+                    return Ok(left);
+                }
+                Ok(match right()? {
+                    IndexStatus::Unknown => left,
+                    status => status,
+                })
+            }
+            _ => Ok(IndexStatus::Unknown),
+        }
+    }
+
+    /// Recognize comparisons of the variable or its length with a number. A
+    /// direct comparison can prove the variable is zero or rule out zero. A
+    /// length comparison only tells whether the variable can be empty.
+    fn comparison_status(
+        &self,
+        binary: &RBinaryExpression,
+        truth: bool,
+        allow_empty: bool,
+    ) -> anyhow::Result<IndexStatus> {
+        let left = unparenthesized(binary.left()?)?;
+        let right = unparenthesized(binary.right()?)?;
+        let operator = binary.operator()?.kind();
+        // Keep the operand order: `length(idx) > 1` becomes `0 > 1`, while
+        // `1 < length(idx)` becomes `1 < 0`.
+        let (expression, number, left_at_zero, right_at_zero) =
+            if let Some(number) = numeric_literal(&right) {
+                (left, number, 0.0, number)
+            } else if let Some(number) = numeric_literal(&left) {
+                (right, number, number, 0.0)
+            } else {
+                return Ok(IndexStatus::Unknown);
+            };
+        let zero_result = match operator {
+            RSyntaxKind::EQUAL2 => left_at_zero == right_at_zero,
+            RSyntaxKind::NOT_EQUAL => left_at_zero != right_at_zero,
+            RSyntaxKind::LESS_THAN => left_at_zero < right_at_zero,
+            RSyntaxKind::LESS_THAN_OR_EQUAL_TO => left_at_zero <= right_at_zero,
+            RSyntaxKind::GREATER_THAN => left_at_zero > right_at_zero,
+            RSyntaxKind::GREATER_THAN_OR_EQUAL_TO => left_at_zero >= right_at_zero,
+            _ => return Ok(IndexStatus::Unknown),
+        };
+        match expression {
+            // A direct vector comparison can pass `stopifnot()` with an empty
+            // result. `if` and a true `any()` need at least one result.
+            AnyRExpression::RIdentifier(identifier)
+                if !allow_empty && identifier.name_text() == self.name =>
+            {
+                let is_exact_zero = number == 0.0
+                    && matches!(
+                        (operator, truth),
+                        (RSyntaxKind::EQUAL2, true) | (RSyntaxKind::NOT_EQUAL, false)
+                    );
+                Ok(if is_exact_zero {
+                    IndexStatus::Zero
+                } else if zero_result == truth {
+                    IndexStatus::Unknown
+                } else {
+                    IndexStatus::Safe
+                })
+            }
+            AnyRExpression::RCall(call) if zero_result != truth && self.is_length(&call)? => {
+                Ok(IndexStatus::Safe)
+            }
+            _ => Ok(IndexStatus::Unknown),
+        }
+    }
+
+    /// A true `any()` needs at least one true element. Accept only one data
+    /// argument: another argument could make it true while the variable is
+    /// empty.
+    fn is_any_guard(&self, call: &RCall) -> anyhow::Result<bool> {
+        if !is_call_to(call, "any", "base")? {
+            return Ok(false);
+        }
+        let arguments = call.arguments()?.items();
+        let na_rm = get_arg_by_name(&arguments, "na.rm");
+        let conditions: Vec<RArgument> = arguments
+            .iter()
+            .filter_map(Result::ok)
+            .filter(|argument| na_rm.as_ref() != Some(argument))
+            .collect();
+        match conditions.as_slice() {
+            [argument] => match argument.value() {
+                Some(condition) => {
+                    Ok(self.condition_status(condition, true, false)? == IndexStatus::Safe)
+                }
+                None => Ok(false),
+            },
+            _ => Ok(false),
+        }
+    }
+
+    /// Recognize the length of the variable, including `base::length(x = idx)`.
+    fn is_length(&self, call: &RCall) -> anyhow::Result<bool> {
+        Ok(is_call_to(call, "length", "base")? && has_single_variable_argument(call, &self.name)?)
+    }
+
+    /// Check whether `node` writes the variable before `end`. Writes in nested
+    /// function definitions don't run when the function is defined. When the
+    /// scan stops inside `else`, the matching `then` branch can't run on that
+    /// path. A scan through the end of a loop still considers both branches,
+    /// because either can run on an earlier iteration.
+    fn has_write(&self, node: &RSyntaxNode, end: TextSize) -> anyhow::Result<bool> {
+        // Skip the walk when no write of the variable can start in this range.
+        if !self
+            .variables
+            .may_write(&self.name, node.text_trimmed_range(), end)
+        {
+            return Ok(false);
+        }
+        let mut walk = node.preorder();
+        let mut consequence_to_skip = None;
+        while let Some(event) = walk.next() {
+            let WalkEvent::Enter(node) = event else {
+                continue;
+            };
+            if node.text_trimmed_range().start() >= end {
+                break;
+            }
+            if consequence_to_skip.as_ref() == Some(&node) {
+                walk.skip_subtree();
+                consequence_to_skip = None;
+                continue;
+            }
+            if let Some(statement) = RIfStatement::cast_ref(&node)
+                && let Some(else_clause) = statement.else_clause()
+                && let Ok(alternative) = else_clause.alternative()
+                && alternative.range().contains(end)
+                && let Ok(consequence) = statement.consequence()
+            {
+                consequence_to_skip = Some(consequence.into_syntax());
+            }
+            if RFunctionDefinition::can_cast(node.kind()) {
+                walk.skip_subtree();
+                continue;
+            }
+            if written_name(&node).as_deref() != Some(self.name.as_str()) {
+                continue;
+            }
+            // An assignment containing the use hasn't written its result yet:
+            // `if (length(idx) > 0) idx <- x[-idx]` still has the checked value.
+            if RBinaryExpression::can_cast(node.kind()) && node.text_trimmed_range().end() > end {
+                continue;
+            }
+            return Ok(true);
+        }
+        Ok(false)
+    }
 }
 
 /// Walk outward within the current function. For evidence outside a loop,
-/// include writes after the index use that can affect the next iteration.
+/// include writes after the use that can affect the next iteration.
 fn index_ancestors(unary: &RUnaryExpression) -> impl Iterator<Item = (RSyntaxNode, TextSize)> {
     unary
         .syntax()
@@ -143,151 +513,30 @@ fn index_ancestors(unary: &RUnaryExpression) -> impl Iterator<Item = (RSyntaxNod
         })
 }
 
-/// Use the condition's truth value for the branch containing this index.
-/// An index in the condition itself has not yet passed that check.
-fn if_index_status(
-    statement: &RIfStatement,
-    name: &str,
+/// Return the condition that controls the branch of `ancestor` containing
+/// `position`, with the truth value that leads to that branch. The `while`
+/// condition is true each time its body starts. A use in the condition itself
+/// hasn't passed the check yet.
+fn enclosing_condition(
+    ancestor: &RSyntaxNode,
     position: TextSize,
-    end: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<IdentifierIndex> {
-    let consequence = statement.consequence()?;
-    if consequence.range().contains(position) {
-        return branch_index_status(statement.condition()?, consequence, name, true, end, writes);
-    }
-    if let Some(else_clause) = statement.else_clause() {
-        let alternative = else_clause.alternative()?;
-        if alternative.range().contains(position) {
-            return branch_index_status(
-                statement.condition()?,
-                alternative,
-                name,
-                false,
-                end,
-                writes,
-            );
+) -> anyhow::Result<Option<(AnyRExpression, AnyRExpression, bool)>> {
+    if let Some(statement) = RIfStatement::cast_ref(ancestor) {
+        let consequence = statement.consequence()?;
+        if consequence.range().contains(position) {
+            return Ok(Some((statement.condition()?, consequence, true)));
         }
-    }
-    Ok(IdentifierIndex::Unguarded)
-}
-
-/// The while condition is true when entering its body on each iteration.
-fn while_index_status(
-    statement: &RWhileStatement,
-    name: &str,
-    position: TextSize,
-    end: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<IdentifierIndex> {
-    let body = statement.body()?;
-    if !body.range().contains(position) {
-        return Ok(IdentifierIndex::Unguarded);
-    }
-    branch_index_status(statement.condition()?, body, name, true, end, writes)
-}
-
-/// A `for` loop rebinds its own index on each iteration. Scan only the body:
-/// a write after the use in this iteration does not affect the next binding.
-fn for_index_is_positive(
-    statement: &RForStatement,
-    name: &str,
-    position: TextSize,
-    end: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<bool> {
-    let AnyRForVariable::RIdentifier(variable) = statement.variable()? else {
-        return Ok(false);
-    };
-    if variable.name_text() != name {
-        return Ok(false);
-    }
-    let body = statement.body()?;
-    Ok(body.range().contains(position)
-        && is_positive_index_sequence(statement.sequence()?)?
-        && !has_write(body.syntax(), name, end, writes)?)
-}
-
-/// Evidence from a condition applies only while the checked value is unchanged.
-fn branch_index_status(
-    condition: AnyRExpression,
-    branch: AnyRExpression,
-    name: &str,
-    truth: bool,
-    end: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<IdentifierIndex> {
-    let status = condition_index_status(condition.clone(), name, truth, false)?;
-    if matches!(status, IdentifierIndex::Unguarded)
-        || has_write(condition.syntax(), name, condition.range().end(), writes)?
-        || has_write(branch.syntax(), name, end, writes)?
-    {
-        return Ok(IdentifierIndex::Unguarded);
-    }
-    Ok(status)
-}
-
-/// Look backward for a guard, stopping at a write that would invalidate it.
-/// When the use is in a loop, `end` also includes writes that affect subsequent
-/// iterations. A check after the use cannot protect it.
-fn has_preceding_guard(
-    statements: &RStatementList,
-    name: &str,
-    position: TextSize,
-    end: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<bool> {
-    // A guard counts only if no later statement writes the variable. The
-    // writing statement itself can still be a guard: writes on its exiting
-    // path do not matter.
-    let range = statements.syntax().text_trimmed_range();
-    let lower = match last_writing_statement(statements, name, end, writes)? {
-        Some(statement) => statement.range().start(),
-        None => range.start(),
-    };
-    let mut upper = range.end().min(end);
-    while let Some(candidate) = writes.last_guard(name, lower, upper) {
-        let Some(expression) = statement_at(statements, candidate) else {
-            upper = candidate;
-            continue;
-        };
-        if expression.range().end() <= position {
-            let guarded = match unparenthesized(expression.clone())? {
-                AnyRExpression::RIfStatement(statement) => {
-                    is_early_exit_guard(&statement, name, writes)?
-                }
-                AnyRExpression::RCall(call) => is_stopifnot_guard(&call, name, writes)?,
-                _ => false,
-            };
-            if guarded {
-                return Ok(true);
+        if let Some(else_clause) = statement.else_clause() {
+            let alternative = else_clause.alternative()?;
+            if alternative.range().contains(position) {
+                return Ok(Some((statement.condition()?, alternative, false)));
             }
         }
-        upper = expression.range().start();
-    }
-    Ok(false)
-}
-
-/// Find the last statement in `statements` that writes `name` before `end`.
-/// Use the write index to jump between candidate statements instead of
-/// checking every statement.
-fn last_writing_statement(
-    statements: &RStatementList,
-    name: &str,
-    end: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<Option<AnyRExpression>> {
-    let range = statements.syntax().text_trimmed_range();
-    let mut upper = range.end().min(end);
-    while let Some(candidate) = writes.last_write(name, range.start(), upper) {
-        let Some(statement) = statement_at(statements, candidate) else {
-            upper = candidate;
-            continue;
-        };
-        if has_write(statement.syntax(), name, end, writes)? {
-            return Ok(Some(statement));
+    } else if let Some(statement) = RWhileStatement::cast_ref(ancestor) {
+        let body = statement.body()?;
+        if body.range().contains(position) {
+            return Ok(Some((statement.condition()?, body, true)));
         }
-        upper = statement.range().start();
     }
     Ok(None)
 }
@@ -305,56 +554,9 @@ fn statement_at(statements: &RStatementList, position: TextSize) -> Option<AnyRE
     RExpressionStatement::cast(item)?.expression().ok()
 }
 
-/// An early exit protects later uses when the condition on the surviving path
-/// proves nonemptiness and that path preserves the variable. Writes confined
-/// to the exiting branch cannot affect code after the `if`.
-fn is_early_exit_guard(
-    statement: &RIfStatement,
-    name: &str,
-    writes: &VariableIndex,
-) -> anyhow::Result<bool> {
-    let condition = statement.condition()?;
-    if has_write(condition.syntax(), name, condition.range().end(), writes)? {
-        return Ok(false);
-    }
-    let consequence = statement.consequence()?;
-    let alternative = statement
-        .else_clause()
-        .map(|clause| clause.alternative())
-        .transpose()?;
-
-    // Select the path that can reach the next statement. For example,
-    // `if (!length(idx)) stop("empty")` survives when the condition is false.
-    let surviving_branch = if always_exits(consequence.clone())?
-        && condition_proves_nonempty(condition.clone(), name, false, false)?
-    {
-        alternative
-    } else if let Some(alternative) = alternative
-        && always_exits(alternative)?
-        && condition_proves_nonempty(condition, name, true, false)?
-    {
-        Some(consequence)
-    } else {
-        return Ok(false);
-    };
-
-    // A surviving branch can invalidate the check, as in
-    // `if (!length(idx)) stop("empty") else idx <- f()`.
-    // Without an else branch, the false path performs no further writes.
-    match surviving_branch {
-        Some(branch) => Ok(!has_write(
-            branch.syntax(),
-            name,
-            branch.range().end(),
-            writes,
-        )?),
-        None => Ok(true),
-    }
-}
-
 /// Require an unconditional exit from this branch. Inspect only statements
-/// that execute here: a nested function, loop, or arbitrary call may contain
-/// an exit without preventing execution of the following statement.
+/// that run here: a nested function, a loop, or an arbitrary call may contain
+/// an exit without preventing the next statement from running.
 pub(super) fn always_exits(expression: AnyRExpression) -> anyhow::Result<bool> {
     match unparenthesized(expression)? {
         AnyRExpression::RBreakExpression(_) | AnyRExpression::RNextExpression(_) => Ok(true),
@@ -367,15 +569,11 @@ pub(super) fn always_exits(expression: AnyRExpression) -> anyhow::Result<bool> {
             }
             Ok(false)
         }
-        AnyRExpression::RIfStatement(statement) => {
-            let Some(alternative) = statement.else_clause() else {
-                return Ok(false);
-            };
-            Ok(
-                always_exits(statement.consequence()?)?
-                    && always_exits(alternative.alternative()?)?,
-            )
-        }
+        AnyRExpression::RIfStatement(statement) => match statement.else_clause() {
+            Some(else_clause) => Ok(always_exits(statement.consequence()?)?
+                && always_exits(else_clause.alternative()?)?),
+            None => Ok(false),
+        },
         _ => Ok(false),
     }
 }
@@ -393,256 +591,4 @@ fn is_exit_call(call: &RCall) -> anyhow::Result<bool> {
     Ok(package
         .as_deref()
         .is_none_or(|actual| actual == expected_package))
-}
-
-/// Determine whether observing `truth` for this condition rules out an empty
-/// index. Negation reverses the required truth value. `allow_empty` distinguishes
-/// assertions such as `stopifnot(idx > 0)`, which also accept `logical(0)`.
-fn condition_proves_nonempty(
-    condition: AnyRExpression,
-    name: &str,
-    truth: bool,
-    allow_empty: bool,
-) -> anyhow::Result<bool> {
-    Ok(matches!(
-        condition_index_status(condition, name, truth, allow_empty)?,
-        IdentifierIndex::Safe
-    ))
-}
-
-fn condition_index_status(
-    condition: AnyRExpression,
-    name: &str,
-    truth: bool,
-    allow_empty: bool,
-) -> anyhow::Result<IdentifierIndex> {
-    let guarded = match unparenthesized(condition)? {
-        // A length of zero cannot enter the true branch of `if (length(idx))`.
-        AnyRExpression::RCall(call) => {
-            truth && (is_index_length(&call, name)? || is_any_guard(&call, name)?)
-        }
-        AnyRExpression::RUnaryExpression(unary)
-            if unary.operator()?.kind() == RSyntaxKind::BANG =>
-        {
-            return condition_index_status(unary.argument()?, name, !truth, allow_empty);
-        }
-        AnyRExpression::RBinaryExpression(binary) => {
-            let operator = binary.operator()?.kind();
-            if matches!(operator, RSyntaxKind::AND2 | RSyntaxKind::OR2) {
-                // Short-circuit operators always return a scalar, even inside
-                // `stopifnot()`, so their operands cannot pass as empty results.
-                let left = condition_index_status(binary.left()?, name, truth, false)?;
-                let right = || condition_index_status(binary.right()?, name, truth, false);
-                // A false && or true || can result from either operand. Both
-                // possibilities must support the same conclusion. For a true
-                // && or false ||, either operand can establish it.
-                let requires_both = matches!(
-                    (operator, truth),
-                    (RSyntaxKind::AND2, false) | (RSyntaxKind::OR2, true)
-                );
-                if requires_both {
-                    return Ok(if left != IdentifierIndex::Unguarded && left == right()? {
-                        left
-                    } else {
-                        IdentifierIndex::Unguarded
-                    });
-                }
-                if left == IdentifierIndex::DefiniteZero {
-                    return Ok(left);
-                }
-                return Ok(match right()? {
-                    IdentifierIndex::Unguarded => left,
-                    status => status,
-                });
-            }
-            return comparison_index_status(&binary, name, truth, allow_empty);
-        }
-        _ => false,
-    };
-    Ok(if guarded {
-        IdentifierIndex::Safe
-    } else {
-        IdentifierIndex::Unguarded
-    })
-}
-
-/// Recognize comparisons of the variable or its length with a numeric literal.
-/// A direct comparison can prove the index is zero or rule out zero. A length
-/// comparison only tells us whether the index can be empty.
-fn comparison_index_status(
-    binary: &RBinaryExpression,
-    name: &str,
-    truth: bool,
-    allow_empty: bool,
-) -> anyhow::Result<IdentifierIndex> {
-    let left = unparenthesized(binary.left()?)?;
-    let right = unparenthesized(binary.right()?)?;
-    let operator = binary.operator()?.kind();
-    // Preserve operand order: `length(idx) > 1` becomes `0 > 1`, while
-    // `1 < length(idx)` becomes `1 < 0`. The operator needs no reversal.
-    let (expression, number, left_at_zero, right_at_zero) =
-        if let Some(number) = numeric_literal(&right) {
-            (left, number, 0.0, number)
-        } else if let Some(number) = numeric_literal(&left) {
-            (right, number, number, 0.0)
-        } else {
-            return Ok(IdentifierIndex::Unguarded);
-        };
-    let zero_result = match operator {
-        RSyntaxKind::EQUAL2 => left_at_zero == right_at_zero,
-        RSyntaxKind::NOT_EQUAL => left_at_zero != right_at_zero,
-        RSyntaxKind::LESS_THAN => left_at_zero < right_at_zero,
-        RSyntaxKind::LESS_THAN_OR_EQUAL_TO => left_at_zero <= right_at_zero,
-        RSyntaxKind::GREATER_THAN => left_at_zero > right_at_zero,
-        RSyntaxKind::GREATER_THAN_OR_EQUAL_TO => left_at_zero >= right_at_zero,
-        _ => return Ok(IdentifierIndex::Unguarded),
-    };
-    // Direct vector comparisons can pass stopifnot() with an empty result.
-    // `if` and a true `any()` require at least one result instead.
-    if let AnyRExpression::RIdentifier(identifier) = expression {
-        if allow_empty || identifier.name_text() != name {
-            return Ok(IdentifierIndex::Unguarded);
-        }
-        let is_exact_zero = number == 0.0
-            && matches!(
-                (operator, truth),
-                (RSyntaxKind::EQUAL2, true) | (RSyntaxKind::NOT_EQUAL, false)
-            );
-        return Ok(if is_exact_zero {
-            IdentifierIndex::DefiniteZero
-        } else if zero_result == truth {
-            IdentifierIndex::Unguarded
-        } else {
-            IdentifierIndex::Safe
-        });
-    }
-    Ok(
-        if zero_result != truth
-            && let AnyRExpression::RCall(call) = expression
-            && is_index_length(&call, name)?
-        {
-            IdentifierIndex::Safe
-        } else {
-            IdentifierIndex::Unguarded
-        },
-    )
-}
-
-/// A true `any()` needs at least one true element. Only accept one data
-/// argument: another argument could make it true while this index is empty.
-fn is_any_guard(call: &RCall, name: &str) -> anyhow::Result<bool> {
-    if !is_call_to(call, "any", "base")? {
-        return Ok(false);
-    }
-    let arguments = call.arguments()?.items();
-    let na_rm = get_arg_by_name(&arguments, "na.rm");
-    let mut condition = None;
-    for argument in arguments {
-        let argument = argument?;
-        if na_rm
-            .as_ref()
-            .is_some_and(|na_rm| na_rm.syntax() == argument.syntax())
-        {
-            continue;
-        }
-        if condition.is_some() {
-            return Ok(false);
-        }
-        let Some(value) = argument.value() else {
-            return Ok(false);
-        };
-        condition = Some(value);
-    }
-    match condition {
-        Some(condition) => condition_proves_nonempty(condition, name, true, false),
-        None => Ok(false),
-    }
-}
-
-/// A successful assertion protects following statements only if an empty
-/// index would fail it. `stopifnot(idx > 0)` accepts empty vectors, whereas
-/// `stopifnot(length(idx) > 0)` and `stopifnot(any(idx > 0))` reject them.
-fn is_stopifnot_guard(call: &RCall, name: &str, writes: &VariableIndex) -> anyhow::Result<bool> {
-    if !is_call_to(call, "stopifnot", "base")?
-        || has_write(call.syntax(), name, call.range().end(), writes)?
-    {
-        return Ok(false);
-    }
-    let arguments = call.arguments()?.items();
-    // These control how assertions are evaluated; they are not ordinary
-    // assertion arguments. Do not infer facts for these call forms.
-    if ["exprs", "exprObject", "local"]
-        .iter()
-        .any(|name| get_arg_by_name(&arguments, name).is_some())
-    {
-        return Ok(false);
-    }
-    let mut guarded = false;
-    for argument in arguments {
-        let argument = argument?;
-        let Some(condition) = argument.value() else {
-            return Ok(false);
-        };
-        guarded |= condition_proves_nonempty(condition, name, true, true)?;
-    }
-    Ok(guarded)
-}
-
-/// Recognize the length of this variable, including `base::length(x = idx)`.
-fn is_index_length(call: &RCall, name: &str) -> anyhow::Result<bool> {
-    Ok(is_call_to(call, "length", "base")? && has_single_variable_argument(call, name)?)
-}
-
-/// Discard a guard if the variable may have been assigned before its use.
-/// Writes in nested function definitions do not run when defining the function.
-/// When the scan stops inside `else`, the corresponding `then` branch cannot
-/// run on that path. A scan through the end of a loop still considers both
-/// branches because either can run on an earlier iteration.
-fn has_write(
-    node: &RSyntaxNode,
-    name: &str,
-    end: TextSize,
-    writes: &VariableIndex,
-) -> anyhow::Result<bool> {
-    // Skip the walk when no write of `name` can start in this range.
-    if !writes.may_write(name, node.text_trimmed_range(), end) {
-        return Ok(false);
-    }
-    let mut walk = node.preorder();
-    let mut consequence_to_skip = None;
-    while let Some(event) = walk.next() {
-        let WalkEvent::Enter(node) = event else {
-            continue;
-        };
-        if node.text_trimmed_range().start() >= end {
-            break;
-        }
-        if consequence_to_skip.as_ref() == Some(&node) {
-            walk.skip_subtree();
-            consequence_to_skip = None;
-            continue;
-        }
-        if let Some(statement) = RIfStatement::cast_ref(&node)
-            && let Some(else_clause) = statement.else_clause()
-            && let Ok(alternative) = else_clause.alternative()
-            && alternative.range().contains(end)
-            && let Ok(consequence) = statement.consequence()
-        {
-            consequence_to_skip = Some(consequence.into_syntax());
-        }
-        if RFunctionDefinition::can_cast(node.kind()) {
-            walk.skip_subtree();
-            continue;
-        }
-        if written_name(&node).as_deref() != Some(name) {
-            continue;
-        }
-        // An assignment containing the use has not written its result yet:
-        // `if (length(idx) > 0) idx <- x[-idx]` still has the checked index.
-        if RBinaryExpression::can_cast(node.kind()) && node.text_trimmed_range().end() > end {
-            continue;
-        }
-        return Ok(true);
-    }
-    Ok(false)
 }
