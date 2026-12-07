@@ -1,3 +1,5 @@
+//! Syntax helpers shared by the `negative_index` modules.
+
 use air_r_syntax::*;
 use biome_rowan::AstSeparatedList;
 use oak_core::syntax_ext::{AnyRSelectorExt, RIdentifierExt};

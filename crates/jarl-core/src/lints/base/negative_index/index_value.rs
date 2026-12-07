@@ -1,3 +1,6 @@
+//! What a negated expression is known to contain, without evaluating
+//! variables: literals, constant arithmetic, `:` sequences, and `c()` calls.
+
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -24,14 +27,17 @@ pub(super) enum IndexValue {
     Unknown,
 }
 
-/// What is known about a negated variable where it is used.
+/// What is known about a negated index where it is used.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum IndexStatus {
-    /// The variable can't be empty or zero.
+    /// Not worth reporting: the index is known to be nonempty, or negating it
+    /// fails or gives `NA` instead of silently selecting nothing. A length
+    /// check only proves that the index is nonempty: it may still contain
+    /// zero.
     Safe,
-    /// The variable is zero.
+    /// The index is zero.
     Zero,
-    /// The variable is empty.
+    /// The index is empty.
     Empty,
     /// Nothing is known.
     Unknown,

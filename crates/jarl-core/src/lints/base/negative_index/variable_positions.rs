@@ -1,3 +1,6 @@
+//! Per-file positions where each variable is written or may be checked,
+//! so that each use only inspects the statements that matter.
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;

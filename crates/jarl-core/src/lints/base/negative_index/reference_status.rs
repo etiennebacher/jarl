@@ -1,3 +1,6 @@
+//! What is known about a negated variable or field where it is used: its
+//! last assignment, the guards before it, and the conditions around it.
+
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList, TextSize, WalkEvent};
 use oak_core::syntax_ext::RIdentifierExt;
@@ -51,7 +54,8 @@ struct Scope {
     last_write: Option<AnyRExpression>,
 }
 
-/// A negated reference and the position where it is used.
+/// A negated reference and the position where it is used. The comments below
+/// call it the variable, even when it is a field such as `obj$idx`.
 struct Target<'a> {
     /// The reference, such as `idx` or `obj$idx`.
     name: String,
