@@ -221,9 +221,37 @@ pub(super) fn unparenthesized(mut expression: AnyRExpression) -> anyhow::Result<
     Ok(expression)
 }
 
-/// Match one argument referring to a variable, including named arguments such
-/// as `length(x = idx)`.
-pub(super) fn has_single_variable_argument(call: &RCall, name: &str) -> anyhow::Result<bool> {
+/// A variable or a field of one, such as `idx`, `obj$idx`, or `obj@idx`.
+pub(super) struct Reference {
+    /// The reference as written, without parentheses or quotes.
+    pub(super) text: String,
+    /// The variable that holds the value. Writing any part of it may change
+    /// the reference.
+    pub(super) root: String,
+}
+
+pub(super) fn reference(expression: &AnyRExpression) -> Option<Reference> {
+    match unparenthesized(expression.clone()).ok()? {
+        AnyRExpression::RIdentifier(identifier) => {
+            let name = identifier.name_text();
+            Some(Reference { text: name.clone(), root: name })
+        }
+        AnyRExpression::RExtractExpression(extract) => {
+            let object = reference(&extract.left().ok()?)?;
+            let operator = extract.operator().ok()?;
+            let field = extract.right().ok()?.identifier_text()?;
+            Some(Reference {
+                text: format!("{}{}{field}", object.text, operator.text_trimmed()),
+                root: object.root,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Match one argument with the given reference, including named arguments
+/// such as `length(x = idx)`.
+pub(super) fn has_single_reference_argument(call: &RCall, text: &str) -> anyhow::Result<bool> {
     let arguments = call.arguments()?.items();
     if arguments.len() != 1 {
         return Ok(false);
@@ -231,9 +259,7 @@ pub(super) fn has_single_variable_argument(call: &RCall, name: &str) -> anyhow::
     let Some(argument) = get_arg_by_position(&arguments, 1).and_then(|arg| arg.value()) else {
         return Ok(false);
     };
-    Ok(unparenthesized(argument)?
-        .as_r_identifier()
-        .is_some_and(|identifier| identifier.name_text() == name))
+    Ok(reference(&argument).is_some_and(|reference| reference.text == text))
 }
 
 /// Read the name and optional package of a plain or namespace-qualified call.

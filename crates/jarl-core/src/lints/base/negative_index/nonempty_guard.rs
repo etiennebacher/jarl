@@ -4,8 +4,9 @@ use biome_rowan::{AstNode, AstSeparatedList, TextSize, WalkEvent};
 use oak_core::syntax_ext::RIdentifierExt;
 
 use super::literal_index::{
-    IndexValue, call_name_and_package, classify, constant_value, has_single_variable_argument,
-    is_call_to, is_positive_index_sequence, unparenthesized,
+    IndexValue, Reference, call_name_and_package, classify, constant_value,
+    has_single_reference_argument, is_call_to, is_positive_index_sequence, reference,
+    unparenthesized,
 };
 use super::variable_index::{VariableIndex, written_name};
 
@@ -20,13 +21,14 @@ pub(super) enum IndexStatus {
     Unknown,
 }
 
-pub(super) fn check_identifier_index(
+pub(super) fn check_reference_index(
     unary: &RUnaryExpression,
-    identifier: &RIdentifier,
+    reference: Reference,
     variables: &VariableIndex,
 ) -> anyhow::Result<IndexStatus> {
     let target = Target {
-        name: identifier.name_text(),
+        name: reference.text,
+        root: reference.root,
         position: unary.range().start(),
         variables,
     };
@@ -50,9 +52,12 @@ struct Scopes {
     function: Option<(RFunctionDefinition, TextSize)>,
 }
 
-/// A negated variable and the position where it is used.
+/// A negated reference and the position where it is used.
 struct Target<'a> {
+    /// The reference, such as `idx` or `obj$idx`.
     name: String,
+    /// The variable whose writes can change the reference, such as `obj`.
+    root: String,
     position: TextSize,
     variables: &'a VariableIndex,
 }
@@ -100,7 +105,7 @@ impl Target<'_> {
     fn calling_function(&self, function: &RFunctionDefinition) -> anyhow::Result<Option<RCall>> {
         for parameter in function.parameters()?.items() {
             if let AnyRParameterName::RIdentifier(identifier) = parameter?.name()?
-                && identifier.name_text() == self.name
+                && identifier.name_text() == self.root
             {
                 return Ok(None);
             }
@@ -186,9 +191,8 @@ impl Target<'_> {
             RSyntaxKind::ASSIGN_RIGHT => (binary.right()?, binary.left()?),
             _ => return Ok(None),
         };
-        Ok(target
-            .as_r_identifier()
-            .is_some_and(|identifier| identifier.name_text() == self.name)
+        Ok(reference(&target)
+            .is_some_and(|reference| reference.text == self.name)
             .then_some(value))
     }
 
@@ -287,7 +291,7 @@ impl Target<'_> {
             None => range.start(),
         };
         let mut upper = range.end().min(end);
-        while let Some(candidate) = self.variables.last_guard(&self.name, lower, upper) {
+        while let Some(candidate) = self.variables.last_guard(&self.root, lower, upper) {
             let Some(statement) = statement_at(statements, candidate) else {
                 upper = candidate;
                 continue;
@@ -319,7 +323,7 @@ impl Target<'_> {
     ) -> anyhow::Result<Option<AnyRExpression>> {
         let range = statements.syntax().text_trimmed_range();
         let mut upper = range.end().min(end);
-        while let Some(candidate) = self.variables.last_write(&self.name, range.start(), upper) {
+        while let Some(candidate) = self.variables.last_write(&self.root, range.start(), upper) {
             let Some(statement) = statement_at(statements, candidate) else {
                 upper = candidate;
                 continue;
@@ -491,8 +495,10 @@ impl Target<'_> {
         match expression {
             // A direct vector comparison can pass `stopifnot()` with an empty
             // result. `if` and a true `any()` need at least one result.
-            AnyRExpression::RIdentifier(identifier)
-                if !allow_empty && identifier.name_text() == self.name =>
+            expression
+                if !allow_empty
+                    && reference(&expression)
+                        .is_some_and(|reference| reference.text == self.name) =>
             {
                 let is_exact_zero = number == 0.0
                     && matches!(
@@ -541,7 +547,7 @@ impl Target<'_> {
 
     /// Recognize the length of the variable, including `base::length(x = idx)`.
     fn is_length(&self, call: &RCall) -> anyhow::Result<bool> {
-        Ok(is_call_to(call, "length", "base")? && has_single_variable_argument(call, &self.name)?)
+        Ok(is_call_to(call, "length", "base")? && has_single_reference_argument(call, &self.name)?)
     }
 
     /// Check whether `node` writes the variable before `end`. Writes in nested
@@ -553,7 +559,7 @@ impl Target<'_> {
         // Skip the walk when no write of the variable can start in this range.
         if !self
             .variables
-            .may_write(&self.name, node.text_trimmed_range(), end)
+            .may_write(&self.root, node.text_trimmed_range(), end)
         {
             return Ok(false);
         }
@@ -583,7 +589,7 @@ impl Target<'_> {
                 walk.skip_subtree();
                 continue;
             }
-            if written_name(&node).as_deref() != Some(self.name.as_str()) {
+            if written_name(&node).as_deref() != Some(self.root.as_str()) {
                 continue;
             }
             // An assignment containing the use hasn't written its result yet:

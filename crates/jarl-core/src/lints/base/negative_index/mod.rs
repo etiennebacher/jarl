@@ -1655,4 +1655,72 @@ x[-idx]"
         Found 1 error.
         ");
     }
+
+    #[test]
+    fn test_negative_index_fields() {
+        for code in [
+            "if (length(obj$idx) > 0) x[-obj$idx]",
+            "if (length(obj@idx)) x[-obj@idx]",
+            "if (!length(res$drop)) return(x)\nx[-res$drop]",
+            "stopifnot(length(res$drop) > 0); x[-res$drop]",
+            "obj$idx <- c(1, 2); x[-obj$idx]",
+            "obj$x[-length(obj$x)]",
+        ] {
+            expect_no_lint(code, "negative_index", None);
+        }
+        assert_snapshot!(snapshot_lint("x[-obj$idx]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-obj$idx]
+          |   -------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (length(obj$a) > 0) x[-obj$b]"), @"
+        warning: negative_index
+         --> <test>:1:26
+          |
+        1 | if (length(obj$a) > 0) x[-obj$b]
+          |                          ------ Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        // Writing the object can change the field.
+        assert_snapshot!(snapshot_lint("if (length(obj$idx) > 0) { obj <- f(); x[-obj$idx] }"), @"
+        warning: negative_index
+         --> <test>:1:42
+          |
+        1 | if (length(obj$idx) > 0) { obj <- f(); x[-obj$idx] }
+          |                                          -------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(
+            snapshot_lint("if (length(obj$idx) > 0) lapply(l, function(obj) x[-obj$idx])"),
+            @"
+        warning: negative_index
+         --> <test>:1:52
+          |
+        1 | if (length(obj$idx) > 0) lapply(l, function(obj) x[-obj$idx])
+          |                                                    -------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(snapshot_lint("obj$idx <- 0; x[-obj$idx]"), @"
+        warning: negative_index
+         --> <test>:1:17
+          |
+        1 | obj$idx <- 0; x[-obj$idx]
+          |                 -------- The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
+        Found 1 error.
+        ");
+    }
 }

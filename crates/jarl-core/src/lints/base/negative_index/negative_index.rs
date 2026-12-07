@@ -2,12 +2,12 @@ use crate::diagnostic::{Diagnostic, Fix, ViolationData};
 use crate::rule_set::Rule;
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
-use oak_core::syntax_ext::RIdentifierExt;
 
 use super::literal_index::{
-    IndexValue, call_name_and_package, classify, has_single_variable_argument, unparenthesized,
+    IndexValue, call_name_and_package, classify, has_single_reference_argument, reference,
+    unparenthesized,
 };
-use super::nonempty_guard::{IndexStatus, check_identifier_index};
+use super::nonempty_guard::{IndexStatus, check_reference_index};
 use super::variable_index::VariableIndex;
 
 /// <!-- docs: start -->
@@ -97,22 +97,19 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
             continue;
         }
 
-        let zero_index = match &operand {
-            AnyRExpression::RIdentifier(identifier) => {
+        let zero_index = match reference(&operand) {
+            Some(reference) => {
+                let is_group_size = position == 0 && index_count <= 2 && reference.text == ".N";
                 let variables = VariableIndex::for_node(ast.syntax());
-                match check_identifier_index(&unary, identifier, &variables)? {
+                match check_reference_index(&unary, reference, &variables)? {
                     IndexStatus::Safe => continue,
                     IndexStatus::Zero => true,
-                    IndexStatus::Unknown => {
-                        // Exempt `.N` only after checking for an explicit zero assignment.
-                        if position == 0 && index_count <= 2 && identifier.name_text() == ".N" {
-                            continue;
-                        }
-                        false
-                    }
+                    // Exempt `.N` only after checking for an explicit zero assignment.
+                    IndexStatus::Unknown if is_group_size => continue,
+                    IndexStatus::Unknown => false,
                 }
             }
-            _ => match classify(&operand)? {
+            None => match classify(&operand)? {
                 IndexValue::Zero => true,
                 IndexValue::Empty | IndexValue::Unknown => false,
                 IndexValue::Positive | IndexValue::NonZero | IndexValue::Other => continue,
@@ -167,8 +164,8 @@ fn is_subset_extent(
     {
         return Ok(false);
     }
-    let AnyRExpression::RIdentifier(object) = unparenthesized(subset.function()?)? else {
+    let Some(object) = reference(&subset.function()?) else {
         return Ok(false);
     };
-    has_single_variable_argument(call, &object.name_text())
+    has_single_reference_argument(call, &object.text)
 }
