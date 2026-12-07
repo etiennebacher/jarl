@@ -10,7 +10,7 @@ use super::literal_index::{
 use super::nonempty_guard::{IdentifierIndex, check_identifier_index};
 
 /// <!-- docs: start -->
-/// Version added: 0.8.0
+/// Version added: unreleased
 ///
 /// ## What it does
 ///
