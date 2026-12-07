@@ -514,8 +514,9 @@ fn index_ancestors(unary: &RUnaryExpression) -> impl Iterator<Item = (RSyntaxNod
 
 /// Return the condition that controls the branch of `ancestor` containing
 /// `position`, with the truth value that leads to that branch. The `while`
-/// condition is true each time its body starts. A use in the condition itself
-/// hasn't passed the check yet.
+/// condition is true each time its body starts. The right side of `&&` runs
+/// only when the left side is true, and the right side of `||` only when it
+/// is false. A use in the condition itself hasn't passed the check yet.
 fn enclosing_condition(
     ancestor: &RSyntaxNode,
     position: TextSize,
@@ -535,6 +536,16 @@ fn enclosing_condition(
         let body = statement.body()?;
         if body.range().contains(position) {
             return Ok(Some((statement.condition()?, body, true)));
+        }
+    } else if let Some(binary) = RBinaryExpression::cast_ref(ancestor) {
+        let truth = match binary.operator()?.kind() {
+            RSyntaxKind::AND2 => true,
+            RSyntaxKind::OR2 => false,
+            _ => return Ok(None),
+        };
+        let right = binary.right()?;
+        if right.range().contains(position) {
+            return Ok(Some((binary.left()?, right, truth)));
         }
     }
     Ok(None)

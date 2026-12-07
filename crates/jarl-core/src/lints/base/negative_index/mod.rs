@@ -132,6 +132,12 @@ mod tests {
             "while (length(idx)) x[-idx]",
             "while (length(idx) > 0) { x[-idx]; idx <- f() }",
             "while (length(idx)) { for (i in 1:3) x[-idx]; idx <- f() }",
+            // The right side of `&&` runs only when the left side is true, and
+            // the right side of `||` only when it is false.
+            "length(idx) > 0 && all(x[-idx] > 0)",
+            "if (length(idx) > 0 && all(x[-idx] > 0)) 1",
+            "is.null(idx) || length(idx) == 0 || any(x[-idx])",
+            "prev < 0 && object$left[-prev] == curr",
         ] {
             expect_no_lint(code, "negative_index", None);
         }
@@ -804,6 +810,36 @@ mod tests {
     #[test]
     fn test_lint_negative_index_conditions() {
         // The selected branch must exclude empty or zero indices for this variable.
+        assert_snapshot!(snapshot_lint("length(idx) > 0 || any(x[-idx])"), @"
+        warning: negative_index
+         --> <test>:1:26
+          |
+        1 | length(idx) > 0 || any(x[-idx])
+          |                          ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("length(idx) > 0 && { idx <- g(); any(x[-idx]) }"), @"
+        warning: negative_index
+         --> <test>:1:40
+          |
+        1 | length(idx) > 0 && { idx <- g(); any(x[-idx]) }
+          |                                        ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("idx == 0 && any(x[-idx])"), @"
+        warning: negative_index
+         --> <test>:1:19
+          |
+        1 | idx == 0 && any(x[-idx])
+          |                   ---- The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
+        Found 1 error.
+        ");
         assert_snapshot!(snapshot_lint("if (idx == 0) x[-idx]"), @"
         warning: negative_index
          --> <test>:1:17
