@@ -194,6 +194,8 @@ mod tests {
             "function(x, idx) { if (!length(idx)) { idx <- f(); return(x) }; x[-idx] }",
             // A fresh check restores protection after reassignment.
             "if (!length(idx)) stop('empty'); idx <- f(); if (!length(idx)) stop('empty'); x[-idx]",
+            "if (!length(idx)) testthat::skip('no indices')\nx[-idx]",
+            "test_that('a', { if (length(idx) == 0) skip('none'); expect_equal(x[-idx], y) })",
         ] {
             expect_no_lint(code, "negative_index", None);
         }

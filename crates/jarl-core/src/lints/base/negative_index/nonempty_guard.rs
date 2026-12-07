@@ -701,6 +701,7 @@ fn is_exit_call(call: &RCall) -> anyhow::Result<bool> {
         "return" | "stop" | ".Defunct" | "q" | "quit" => "base",
         "abort" => "rlang",
         "cli_abort" => "cli",
+        "skip" => "testthat",
         _ => return Ok(false),
     };
     Ok(package
