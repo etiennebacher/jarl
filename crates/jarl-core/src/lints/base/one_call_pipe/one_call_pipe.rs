@@ -10,8 +10,10 @@ use biome_rowan::{AstNode, AstSeparatedList};
 /// ## What it does
 ///
 /// Reports pipes whose expression contains only one function call. This applies
-/// to both the native pipe (`|>`) and magrittr pipes (`%>%`, `%!>%`, `%T>%`,
-/// and `%<>%`). This rule is disabled by default.
+/// to the native pipe (`|>`) and the magrittr pipes `%>%` and `%!>%`. The tee
+/// pipe (`%T>%`) and the assignment pipe (`%<>%`) are not reported.
+///
+/// This rule is disabled by default.
 ///
 /// Calls anywhere in the piped expression count, including calls on the left
 /// side. An expression on the left side without a call, such as `x + 1`, does
@@ -53,7 +55,7 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
     let operator = operator?;
     let is_reported_pipe = operator.kind() == RSyntaxKind::PIPE
         || (operator.kind() == RSyntaxKind::SPECIAL
-            && matches!(operator.text_trimmed(), "%>%" | "%!>%" | "%T>%" | "%<>%"));
+            && matches!(operator.text_trimmed(), "%>%" | "%!>%"));
     if !is_reported_pipe {
         return Ok(None);
     }
@@ -84,8 +86,7 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
     }
 
     let range = ast.syntax().text_trimmed_range();
-    // Report all recognized pipes, but only fix `|>` and `%>%`; the other
-    // variants have extra semantics that a plain call would lose.
+    // Only fix `|>` and `%>%`.
     let fixable_pipe = operator.kind() == RSyntaxKind::PIPE
         || (operator.kind() == RSyntaxKind::SPECIAL && operator.text_trimmed() == "%>%");
     let replacement = pipe_replacement(ast, left, call, fixable_pipe)?;

@@ -74,6 +74,9 @@ mod tests {
             "x %>% sum() %>% .$a",
             "DT[x > 5, sum(y)] %>% .[, .SD[1], by = key1]",
             "x %other% f()",
+            "x %T>% print()",
+            "x %<>% as.character()",
+            "x %$% f()",
             "x <- y",
         ] {
             expect_no_lint(code, "one_call_pipe", None);
@@ -118,19 +121,6 @@ mod tests {
           | ---------------- Avoid using a pipe for an expression with only one function call.
           |
           = help: Replace with `abs((x + 1))`.
-        Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("x %T>% sum()"),
-            @"
-        warning: one_call_pipe
-         --> <test>:1:1
-          |
-        1 | x %T>% sum()
-          | ------------ Avoid using a pipe for an expression with only one function call.
-          |
-          = help: Use a regular function call instead.
         Found 1 error.
         "
         );
@@ -193,8 +183,6 @@ mod tests {
                     "1:10 %>% sum()",
                     "(x + 1) |> abs()",
                     "x |> # preserve comment\n  f()",
-                    "x %T>% sum()",
-                    "x %<>% sum()",
                     "x %!>% sum()",
                     "x %>% { sum(.) }",
                     "x %>% .()",
