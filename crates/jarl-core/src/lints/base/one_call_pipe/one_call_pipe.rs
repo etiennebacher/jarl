@@ -51,10 +51,10 @@ use biome_rowan::{AstNode, AstSeparatedList};
 pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic>> {
     let RBinaryExpressionFields { left, operator, right } = ast.as_fields();
     let operator = operator?;
-    let is_pipe = operator.kind() == RSyntaxKind::PIPE
+    let is_reported_pipe = operator.kind() == RSyntaxKind::PIPE
         || (operator.kind() == RSyntaxKind::SPECIAL
             && matches!(operator.text_trimmed(), "%>%" | "%!>%" | "%T>%" | "%<>%"));
-    if !is_pipe {
+    if !is_reported_pipe {
         return Ok(None);
     }
     let right = right?;
@@ -65,30 +65,21 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
     if !call.arguments()?.items().is_empty() {
         return Ok(None);
     }
-
-    // Only inspect the outermost pipe in a chain. Its subtree includes all
-    // calls from earlier pipe stages, avoiding a false positive on an
-    // intermediate stage of a multi-call pipeline.
-    if ast
-        .syntax()
-        .ancestors()
-        .skip(1)
-        .filter_map(RBinaryExpression::cast)
-        .any(|ancestor| {
-            ancestor.operator().is_ok_and(|operator| {
-                operator.kind() == RSyntaxKind::PIPE
-                    || (operator.kind() == RSyntaxKind::SPECIAL
-                        && matches!(operator.text_trimmed(), "%>%" | "%!>%" | "%T>%" | "%<>%"))
-            })
-        })
-    {
+    // The function itself must not hold another call, as in `f()()`.
+    if contains_call_or_pipe(call.function()?.syntax()) {
         return Ok(None);
     }
 
-    // Count function calls across the whole pipe expression. In particular,
-    // calls nested in the left expression count: `f(x) + 1 |> abs()` has two.
-    let calls = ast.syntax().descendants().filter_map(RCall::cast).count();
-    if calls != 1 {
+    // In a chain such as `x |> f() |> g()`, the inner pipe is the left side of
+    // the outer one. Check only the outer pipe, which has more than one step.
+    if is_left_of_pipe(ast) {
+        return Ok(None);
+    }
+
+    // The left side must hold no call and no earlier pipe step. Otherwise the
+    // pipe already does more than one call, as in `f(x) |> g()`.
+    let left = left?;
+    if contains_call_or_pipe(left.syntax()) {
         return Ok(None);
     }
 
@@ -97,7 +88,7 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
     // variants have extra semantics that a plain call would lose.
     let fixable_pipe = operator.kind() == RSyntaxKind::PIPE
         || (operator.kind() == RSyntaxKind::SPECIAL && operator.text_trimmed() == "%>%");
-    let replacement = pipe_replacement(ast, left?, call, fixable_pipe)?;
+    let replacement = pipe_replacement(ast, left, call, fixable_pipe)?;
 
     let fix = match &replacement {
         Some(replacement) => Fix::new(range, replacement.clone(), false),
@@ -148,4 +139,40 @@ fn pipe_replacement(
     let function_text = call.function()?.syntax().text_trimmed();
     let replacement = format!("{function_text}({})", left.syntax().text_trimmed());
     Ok(Some(replacement))
+}
+
+/// Checks whether `node`, or any node inside it, is a call or a pipe.
+fn contains_call_or_pipe(node: &RSyntaxNode) -> bool {
+    node.descendants().any(|descendant| {
+        RCall::can_cast(descendant.kind())
+            || RBinaryExpression::cast(descendant).is_some_and(|binary| is_pipe(&binary))
+    })
+}
+
+/// Checks whether `ast` is the left side of a pipe, possibly inside
+/// parentheses, as `x |> f()` is in `(x |> f()) |> g()`.
+fn is_left_of_pipe(ast: &RBinaryExpression) -> bool {
+    let mut node = ast.syntax().clone();
+    while let Some(parent) = node.parent() {
+        if RParenthesizedExpression::can_cast(parent.kind()) {
+            node = parent;
+            continue;
+        }
+        return RBinaryExpression::cast(parent).is_some_and(|binary| {
+            is_pipe(&binary) && binary.left().is_ok_and(|left| *left.syntax() == node)
+        });
+    }
+    false
+}
+
+/// Checks whether `ast` uses the native pipe or a magrittr pipe.
+fn is_pipe(ast: &RBinaryExpression) -> bool {
+    ast.operator().is_ok_and(|operator| {
+        operator.kind() == RSyntaxKind::PIPE
+            || (operator.kind() == RSyntaxKind::SPECIAL
+                && matches!(
+                    operator.text_trimmed(),
+                    "%>%" | "%!>%" | "%T>%" | "%<>%" | "%$%"
+                ))
+    })
 }

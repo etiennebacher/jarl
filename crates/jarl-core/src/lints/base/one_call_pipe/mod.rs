@@ -28,6 +28,12 @@ mod tests {
             "x %>% sum() %>% mean()",
             "x |> sum() |> mean()",
             "x %>% sum() %>% mean() %>% sd()",
+            "x %>% f() %$% col",
+            "x %>% {.} %>% f()",
+            "x %>% sum %>% f()",
+            "x |> f() |> _$a",
+            "x %>% f()()",
+            "x |> (\\(y) sum(y))()",
         ] {
             expect_no_lint(code, "one_call_pipe", None);
         }
@@ -154,6 +160,27 @@ mod tests {
         Found 1 error.
         "
         );
+        // A pipe inside a call argument or a function is checked on its own.
+        assert_snapshot!(snapshot_lint("xs |> lapply(\\(x) x |> sum())"), @r"
+        warning: one_call_pipe
+         --> <test>:1:19
+          |
+        1 | xs |> lapply(\(x) x |> sum())
+          |                   ---------- Avoid using a pipe for an expression with only one function call.
+          |
+          = help: Replace with `sum(x)`.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("list(a = x |> f()) |> g()"), @"
+        warning: one_call_pipe
+         --> <test>:1:10
+          |
+        1 | list(a = x |> f()) |> g()
+          |          -------- Avoid using a pipe for an expression with only one function call.
+          |
+          = help: Replace with `f(x)`.
+        Found 1 error.
+        ");
     }
 
     #[test]
