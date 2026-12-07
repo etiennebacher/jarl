@@ -51,13 +51,71 @@ struct Target<'a> {
 }
 
 impl Target<'_> {
+    /// Walk outward from the use, pairing each ancestor with the end of the
+    /// range where later writes still matter. Inside a loop, a write after the
+    /// use can affect the next iteration, so outside the loop the range ends
+    /// with the loop. The walk stops at a function definition, unless the
+    /// function is an argument of a call, such as `lapply(l, function(v) v[-idx])`.
+    /// Such a function usually runs during the call and sees the same
+    /// variable, so evidence outside it still applies.
+    fn scopes(&self, unary: &RUnaryExpression) -> anyhow::Result<Vec<(RSyntaxNode, TextSize)>> {
+        let mut scopes = Vec::new();
+        let mut end = self.position;
+        for ancestor in unary.syntax().ancestors().skip(1) {
+            if let Some(function) = RFunctionDefinition::cast_ref(&ancestor) {
+                match self.calling_function(&function)? {
+                    Some(call) => end = end.max(call.range().end()),
+                    None => break,
+                }
+                continue;
+            }
+            let loop_end = matches!(
+                ancestor.kind(),
+                RSyntaxKind::R_FOR_STATEMENT
+                    | RSyntaxKind::R_WHILE_STATEMENT
+                    | RSyntaxKind::R_REPEAT_STATEMENT
+            )
+            .then(|| ancestor.text_trimmed_range().end());
+            scopes.push((ancestor, end));
+            if let Some(loop_end) = loop_end {
+                end = end.max(loop_end);
+            }
+        }
+        Ok(scopes)
+    }
+
+    /// Return the call that takes `function` as an argument, if the variable
+    /// inside the function is the same as outside: it isn't a parameter and
+    /// the function doesn't assign it.
+    fn calling_function(&self, function: &RFunctionDefinition) -> anyhow::Result<Option<RCall>> {
+        for parameter in function.parameters()?.items() {
+            if let AnyRParameterName::RIdentifier(identifier) = parameter?.name()?
+                && identifier.name_text() == self.name
+            {
+                return Ok(None);
+            }
+        }
+        let body = function.body()?;
+        if self.has_write(body.syntax(), body.range().end())? {
+            return Ok(None);
+        }
+        let argument = function
+            .syntax()
+            .ancestors()
+            .skip(1)
+            .find(|node| !RParenthesizedExpression::can_cast(node.kind()));
+        Ok(argument
+            .filter(|node| RArgument::can_cast(node.kind()))
+            .and_then(|argument| argument.ancestors().find_map(RCall::cast)))
+    }
+
     /// Find the preceding direct assignment, stopping at any intervening write
     /// whose value cannot be established.
     fn preceding_assignment(
         &self,
         unary: &RUnaryExpression,
     ) -> anyhow::Result<Option<AnyRExpression>> {
-        for (ancestor, end) in index_ancestors(unary) {
+        for (ancestor, end) in self.scopes(unary)? {
             let Some(statements) = RStatementList::cast(ancestor) else {
                 continue;
             };
@@ -95,7 +153,7 @@ impl Target<'_> {
     /// nonempty or zero.
     fn guarded_index(&self, unary: &RUnaryExpression) -> anyhow::Result<IndexStatus> {
         let mut result = IndexStatus::Unknown;
-        for (ancestor, end) in index_ancestors(unary) {
+        for (ancestor, end) in self.scopes(unary)? {
             let status = if let Some(statements) = RStatementList::cast_ref(&ancestor) {
                 if result == IndexStatus::Unknown && self.has_preceding_guard(&statements, end)? {
                     IndexStatus::Safe
@@ -488,28 +546,6 @@ impl Target<'_> {
         }
         Ok(false)
     }
-}
-
-/// Walk outward within the current function. For evidence outside a loop,
-/// include writes after the use that can affect the next iteration.
-fn index_ancestors(unary: &RUnaryExpression) -> impl Iterator<Item = (RSyntaxNode, TextSize)> {
-    unary
-        .syntax()
-        .ancestors()
-        .skip(1)
-        .take_while(|ancestor| !RFunctionDefinition::can_cast(ancestor.kind()))
-        .scan(unary.range().start(), |end, ancestor| {
-            let current_end = *end;
-            if matches!(
-                ancestor.kind(),
-                RSyntaxKind::R_FOR_STATEMENT
-                    | RSyntaxKind::R_WHILE_STATEMENT
-                    | RSyntaxKind::R_REPEAT_STATEMENT
-            ) {
-                *end = ancestor.text_trimmed_range().end();
-            }
-            Some((ancestor, current_end))
-        })
 }
 
 /// Return the condition that controls the branch of `ancestor` containing

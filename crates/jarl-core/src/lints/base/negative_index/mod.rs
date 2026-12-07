@@ -234,6 +234,12 @@ mod tests {
             // Preceding guards apply inside nested statements in the same function.
             "function(x, idx) { if (!length(idx)) return(x); if (verbose) print(x[-idx]) }",
             "repeat { stopifnot(length(idx) > 0); x[-idx]; idx <- f() }",
+            // A function passed to a call usually runs during the call, so
+            // evidence outside the function still applies.
+            "if (length(idx) > 0) lapply(l, function(v) v[-idx])",
+            "if (length(idx) > 0) vapply(l, \\(v) sum(v[-idx]), numeric(1))",
+            "idx <- 2; lapply(l, function(v) v[-idx])",
+            "stopifnot(length(idx) > 0); out <- purrr::map(l, function(v) v[-idx])",
         ] {
             expect_no_lint(code, "negative_index", None);
         }
@@ -1334,6 +1340,54 @@ mod tests {
           |                                   ---- Non-literal negative indices may produce unexpected results when empty or zero.
           |
           = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        // Inside the function, the variable is a parameter or a local copy.
+        assert_snapshot!(snapshot_lint("if (length(idx) > 0) lapply(l, function(idx) v[-idx])"), @"
+        warning: negative_index
+         --> <test>:1:48
+          |
+        1 | if (length(idx) > 0) lapply(l, function(idx) v[-idx])
+          |                                                ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(
+            snapshot_lint("if (length(idx) > 0) lapply(l, function(v) { idx <- v; v[-idx] })"),
+            @"
+        warning: negative_index
+         --> <test>:1:58
+          |
+        1 | if (length(idx) > 0) lapply(l, function(v) { idx <- v; v[-idx] })
+          |                                                          ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        "
+        );
+        // The call can change the variable before it runs the function.
+        assert_snapshot!(
+            snapshot_lint("if (length(idx) > 0) lapply(l, function(v) v[-idx], idx <- 0)"),
+            @"
+        warning: negative_index
+         --> <test>:1:46
+          |
+        1 | if (length(idx) > 0) lapply(l, function(v) v[-idx], idx <- 0)
+          |                                              ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(snapshot_lint("idx <- 0; lapply(l, function(v) v[-idx])"), @"
+        warning: negative_index
+         --> <test>:1:35
+          |
+        1 | idx <- 0; lapply(l, function(v) v[-idx])
+          |                                   ---- The negated index is zero, so it selects no elements.
+          |
+          = help: Handle zero indices explicitly or use a logical index.
         Found 1 error.
         ");
     }
