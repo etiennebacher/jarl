@@ -52,6 +52,7 @@ The column "Has fix" can take the following values:
 #| eval: true
 #| echo: false
 #| warning: false
+
 library(reactable)
 dat <- as.data.frame(
   rbind(
@@ -151,11 +152,23 @@ dat <- as.data.frame(
     c("system_file", "readability", "✅", ""),
     c("terminal_close", "suspicious", "❌", ""),
     c("todo_comment", "readability", "❌", "Disabled by default"),
+    c(
+      "too_many_unnamed_arguments",
+      "readability, suspicious",
+      "❌",
+      "Disabled by default"
+    ),
     c("true_false_symbol", "readability", "❌", ""),
     c("undesirable_function", "correctness", "❌", ""),
     c("undesirable_operator", "correctness", "❌", ""),
     c("unexplained_suppression", "comments", "❌", ""),
     c("unmatched_range_suppression", "comments", "❌", ""),
+    c(
+      "unnecessary_anonymous_function",
+      "readability",
+      "❗",
+      "Disabled by default"
+    ),
     c("unnecessary_nesting", "readability", "✅", "Disabled by default"),
     c("unnecessary_parentheses", "readability", "✅", ""),
     c("unreachable_code", "readability, suspicious", "❌", ""),

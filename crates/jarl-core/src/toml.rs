@@ -26,6 +26,7 @@ use crate::lints::base::missing_argument::options::MissingArgumentOptions;
 use crate::lints::base::nested_pipe::options::NestedPipeOptions;
 use crate::lints::base::pipe_consistency::options::PipeConsistencyOptions;
 use crate::lints::base::quotes::options::QuotesOptions;
+use crate::lints::base::too_many_unnamed_arguments::options::TooManyUnnamedArgumentsOptions;
 use crate::lints::base::true_false_symbol::options::TrueFalseSymbolOptions;
 use crate::lints::base::undesirable_function::options::UndesirableFunctionOptions;
 use crate::lints::base::undesirable_operator::options::UndesirableOperatorOptions;
@@ -514,6 +515,16 @@ pub struct LinterTomlOptions {
     /// literals. Valid values are `"double"` (default) and `"single"`.
     #[serde(rename = "quotes")]
     pub quotes: Option<QuotesOptions>,
+
+    /// # Options for the `too_many_unnamed_arguments` rule
+    ///
+    /// Use `max-unnamed-args` to control how many unnamed
+    /// arguments a call may have before it is reported. Use `skipped-functions`
+    /// to fully replace the default list of functions whose unnamed
+    /// arguments are allowed. Use `extend-skipped-functions` to add to the
+    /// default list. Specifying both is an error.
+    #[serde(rename = "too_many_unnamed_arguments")]
+    pub too_many_unnamed_arguments: Option<TooManyUnnamedArgumentsOptions>,
 
     /// # Options for the `true_false_symbol` rule
     ///
