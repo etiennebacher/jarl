@@ -8,6 +8,7 @@ use super::literal_index::{
     call_name_and_package, has_single_variable_argument, is_literal, is_zero_index, unparenthesized,
 };
 use super::nonempty_guard::{IdentifierIndex, check_identifier_index};
+use super::variable_index::VariableIndex;
 
 /// <!-- docs: start -->
 /// Version added: unreleased
@@ -98,7 +99,8 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
 
         let zero_index = match &operand {
             AnyRExpression::RIdentifier(identifier) => {
-                match check_identifier_index(&unary, identifier)? {
+                let variables = VariableIndex::for_node(ast.syntax());
+                match check_identifier_index(&unary, identifier, &variables)? {
                     IdentifierIndex::Safe => continue,
                     IdentifierIndex::DefiniteZero => true,
                     IdentifierIndex::Unguarded => {
