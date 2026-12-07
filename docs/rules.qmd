@@ -121,6 +121,7 @@ dat <- as.data.frame(
     c("null_list", "performance", "❗", ""),
     c("numeric_leading_zero", "readability", "✅", ""),
     c("nzchar", "performance", "❗", "Disabled by default"),
+    c("one_call_pipe", "readability", "✅", "Disabled by default"),
     c("outdated_suppression", "comments", "✅", ""),
     c("outer_negation", "performance, readability", "❗", ""),
     c(
