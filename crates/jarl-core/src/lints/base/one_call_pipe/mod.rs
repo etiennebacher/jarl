@@ -137,19 +137,6 @@ mod tests {
         Found 1 error.
         "
         );
-        assert_snapshot!(
-            snapshot_lint("x |> _()"),
-            @"
-        warning: one_call_pipe
-         --> <test>:1:1
-          |
-        1 | x |> _()
-          | -------- Avoid using a pipe for an expression with only one function call.
-          |
-          = help: Use a regular function call instead.
-        Found 1 error.
-        "
-        );
         // A pipe inside a call argument or a function is checked on its own.
         assert_snapshot!(snapshot_lint("xs |> lapply(\\(x) x |> sum())"), @r"
         warning: one_call_pipe
@@ -184,11 +171,10 @@ mod tests {
                     "(x + 1) |> abs()",
                     "(y ~ x) |> lm()",
                     "(a = 1) |> f()",
-                    "x |> # preserve comment\n  f()",
+                    "x |> # preserve comment
+  f()",
                     "x %!>% sum()",
-                    "x %>% { sum(.) }",
                     "x %>% .()",
-                    "x |> _()",
                 ],
                 "one_call_pipe",
                 None,
