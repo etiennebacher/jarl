@@ -86,14 +86,17 @@ website:
             - rules/all_equal.md
             - rules/any_duplicated.md
             - rules/any_is_na.md
+            - rules/apply_paste.md
+            - rules/assignment_on_if_no_else.md
             - rules/assignment.md
             - rules/blanket_suppression.md
-            - rules/browser.md
             - rules/class_equals.md
             - rules/coalesce.md
             - rules/comparison_negation.md
             - rules/condition_call.md
             - rules/condition_message.md
+            - rules/consecutive_signs.md
+            - rules/cyclomatic_complexity.md
             - rules/download_file.md
             - rules/dplyr_filter_out.md
             - rules/dplyr_group_by_ungroup.md
@@ -117,18 +120,22 @@ website:
             - rules/fixed_regex.md
             - rules/for_loop_dup_index.md
             - rules/for_loop_index.md
+            - rules/function_return.md
             - rules/glue.md
             - rules/grepv.md
             - rules/if_always_true.md
             - rules/if_not_else.md
+            - rules/if_switch.md
             - rules/implicit_assignment.md
             - rules/internal_function.md
             - rules/invalid_chunk_suppression.md
             - rules/is_numeric.md
+            - rules/keyword_quote.md
             - rules/length_levels.md
             - rules/length_test.md
             - rules/lengths.md
             - rules/library_call.md
+            - rules/list_comparison.md
             - rules/list2df.md
             - rules/literal_coercion.md
             - rules/matrix_apply.md
@@ -138,6 +145,7 @@ website:
             - rules/missing_argument.md
             - rules/nested_pipe.md
             - rules/notin.md
+            - rules/null_list.md
             - rules/numeric_leading_zero.md
             - rules/nzchar.md
             - rules/one_call_pipe.md
@@ -159,11 +167,15 @@ website:
             - rules/string_boundary.md
             - rules/strings_as_factors.md
             - rules/system_file.md
+            - rules/terminal_close.md
+            - rules/todo_comment.md
+            - rules/too_many_unnamed_arguments.md
             - rules/true_false_symbol.md
             - rules/undesirable_function.md
             - rules/undesirable_operator.md
             - rules/unexplained_suppression.md
             - rules/unmatched_range_suppression.md
+            - rules/unnecessary_anonymous_function.md
             - rules/unnecessary_nesting.md
             - rules/unnecessary_parentheses.md
             - rules/unreachable_code.md
@@ -171,3 +183,4 @@ website:
             - rules/unused_object.md
             - rules/vector_logic.md
             - rules/which_grepl.md
+            - rules/yoda_condition.md

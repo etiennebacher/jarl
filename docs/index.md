@@ -11,7 +11,7 @@ title: Jarl
 <br>
 <div style="text-align: center !important">
   <a href = "https://jarl.etiennebacher.com/" target = "_blank"><img src="https://img.shields.io/static/v1?label=Docs&message=Visit&color=blue"></a>
-  <a href = "https://github.com/etiennebacher/jarl/actions" target = "_blank"><img src="https://github.com/etiennebacher/jarl/workflows/cargo-test/badge.svg"></a>
+  <a href = "https://github.com/etiennebacher/jarl/actions" target = "_blank"><img src="https://github.com/etiennebacher/jarl/actions/workflows/cargo-test.yml/badge.svg"></a>
   <a href="https://codecov.io/gh/etiennebacher/jarl" >
   <img src="https://codecov.io/gh/etiennebacher/jarl/graph/badge.svg?token=P859N5VE46"/>
   </a>
@@ -23,7 +23,7 @@ Jarl is a fast linter for R: it does static code analysis to search for programm
 
 * Orders of magnitude faster than `lintr` and `flir`[^benchmark]
 * Automatic fixes when possible
-* Support for 55+ rules (and growing)
+* Support for 85+ rules (and growing)
 * Integration in popular IDEs and editors (VS Code, Positron, Zed, ...)
 * Command-line interface (CLI)
 * Multiple output modes (concise, detailed, JSON format)
@@ -277,7 +277,6 @@ Its performance also noticeably degrades as the number of files and their length
 [`flir`](https://flir.etiennebacher.com/) is a relatively novel package.
 It uses [`ast-grep`](https://ast-grep.github.io/) in the background to search and replace code patterns.
 It is therefore quite flexible and easy to extend by users who may want more custom rules.
-While both Jarl and `ast-grep` use [`tree-sitter`](https://tree-sitter.github.io/tree-sitter/) in the background to parse R files, their structure is completely different.
 Jarl is faster and also easier to link to the Language Server Protocol, which enables its use via VS Code or Positron extensions for instance.
 
 

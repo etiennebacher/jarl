@@ -1,5 +1,5 @@
 use biome_rowan::TextRange;
-use oak_semantic::semantic_index::SemanticIndex;
+use oak_semantic::semantic_index::{ScopeId, SemanticIndex};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -14,11 +14,12 @@ use crate::lints::base::duplicated_function_definition::duplicated_function_defi
     compute_duplicates_from_shared, scan_top_level_assignments,
 };
 use crate::lints::base::unused_function::unused_function::{
-    collect_files, compute_unused_from_shared, has_cpp_extension,
+    collect_files, compute_unused_from_shared, function_reads, has_cpp_extension,
 };
-use crate::namespace::{parse_namespace_exports, parse_namespace_imports};
+use crate::namespace::Namespace;
 use crate::rule_set::Rule;
 use crate::utils::scan_symbols;
+use air_r_parser::RParserOptions;
 
 /// Scope of a file within an R package, determining how its definitions
 /// are checked for unused functions.
@@ -38,12 +39,11 @@ pub enum FileScope {
 /// One instance per package root.
 #[derive(Clone, Debug, Default)]
 pub struct PackageContext {
-    pub namespace_exports: HashSet<String>,
-    pub import_from: HashMap<String, String>,
+    /// The package's name, from the `Package` field of DESCRIPTION.
+    pub name: Option<String>,
+    /// Parsed NAMESPACE, `None` when the package has no NAMESPACE file.
+    pub namespace: Option<Namespace>,
     pub loaded_packages: Vec<String>,
-    /// Raw NAMESPACE content, retained so `compute_unused_from_shared()` can
-    /// call `parse_namespace_exports()` with the full `all_names` list.
-    pub namespace_content: Option<String>,
     /// The R version this package guarantees, from `Depends: R (>= x.y.z)`.
     /// Resolved per package rather than per run: a tree can hold several
     /// packages with different floors, and each one's files must be checked
@@ -73,7 +73,12 @@ pub(crate) struct SharedFileData {
     /// Absolute path to the package root (directory containing DESCRIPTION).
     pub package_root: PathBuf,
     pub assignments: Vec<(String, TextRange, u32, u32)>,
+    /// Word counts from the raw text. Empty for an R/ file that has
+    /// `function_reads`.
     pub symbol_counts: HashMap<String, usize>,
+    /// For an R/ file that parses, the names it reads according to its syntax
+    /// tree (see [`crate::lints::base::unused_function::unused_function::function_reads`]).
+    pub function_reads: Option<HashSet<String>>,
     pub scope: FileScope,
 }
 
@@ -92,6 +97,9 @@ pub struct PackageAnalysis {
     /// help)` triples for functions that are defined but never called and not
     /// exported.
     pub unused_functions: HashMap<PathBuf, Vec<(String, TextRange, String)>>,
+    /// Names exported by each package's NAMESPACE, with `exportPattern()`
+    /// expanded against all top-level definitions in that package.
+    pub namespace_exports: HashMap<PathBuf, HashSet<String>>,
     /// Per-file set of top-level object names that are read from *another*
     /// file. Keyed by relativized file path. All of a package's R files share
     /// one namespace, so a top-level binding defined in one file and used in
@@ -239,10 +247,9 @@ pub fn summarize_package_info(
     let mut contexts: HashMap<PathBuf, PackageContext> = HashMap::new();
     for root in &package_roots {
         let mut packages: Vec<String> = DEFAULT_PACKAGES.iter().map(|s| s.to_string()).collect();
-        let mut import_from = HashMap::new();
-        let mut namespace_exports = HashSet::new();
-        let mut namespace_content = None;
+        let mut namespace = None;
         let mut minimum_r_version = None;
+        let mut name = None;
 
         // Only `Depends`. Those packages are attached to the search path when
         // the package is attached, so bare names from them really do resolve.
@@ -252,6 +259,7 @@ pub fn summarize_package_info(
         let desc_path = root.join("DESCRIPTION");
         if let Ok(desc) = std::fs::read_to_string(&desc_path) {
             packages.extend(Description::get_package_deps(&desc, &["Depends"]));
+            name = Description::get_package_name(&desc);
             // Same string, so the version costs no extra read or walk.
             minimum_r_version = Description::get_depend_r_version(&desc)
                 .ok()
@@ -261,24 +269,21 @@ pub fn summarize_package_info(
 
         let ns_path = root.join("NAMESPACE");
         if let Ok(ns) = std::fs::read_to_string(&ns_path) {
-            let imports = parse_namespace_imports(&ns);
-            import_from = imports.import_from;
-            for pkg in imports.blanket_imports {
-                if !packages.contains(&pkg) {
-                    packages.push(pkg);
+            let parsed = Namespace::parse(&ns);
+            for pkg in &parsed.blanket_imports {
+                if !packages.contains(pkg) {
+                    packages.push(pkg.clone());
                 }
             }
-            namespace_exports = parse_namespace_exports(&ns, &[]);
-            namespace_content = Some(ns);
+            namespace = Some(parsed);
         }
 
         contexts.insert(
             root.clone(),
             PackageContext {
-                namespace_exports,
-                import_from,
+                name,
+                namespace,
                 loaded_packages: packages,
-                namespace_content,
                 minimum_r_version,
             },
         );
@@ -290,13 +295,14 @@ pub fn summarize_package_info(
 /// Compute all package-level analysis for the given paths.
 ///
 /// Performs a single parallel scan over all R-package files, reading each file
-/// once and calling `scan_top_level_assignments` once (plus `scan_symbols` if
-/// the unused-function rule is enabled). The results are then dispatched to
+/// once and calling `scan_top_level_assignments` once (plus `scan_symbols` for
+/// the unused-function rule on files without a syntax tree). The results are
+/// then dispatched to
 /// the duplicate and unused-function checkers.
 pub fn make_package_analysis(
     paths: &[PathBuf],
     config: &Config,
-    namespace_contents: &HashMap<PathBuf, String>,
+    namespaces: &HashMap<PathBuf, Namespace>,
 ) -> PackageAnalysis {
     let rules = &config.rules_to_apply;
     let check_duplicates = rules.contains(&Rule::DuplicatedFunctionDefinition);
@@ -335,13 +341,42 @@ pub fn make_package_analysis(
         }
     }
 
+    // Reuse the database scanned above: find top-level objects read from
+    // another file, and keep the per-file indices for the lint pass to reuse.
+    // Loose scripts have no package root for the db to scan, so the lint set
+    // itself is their file universe: hand them over directly and they resolve
+    // against each other through `source()` edges.
+    let cross_file = if check_unused_object {
+        db.cross_file_used_objects(&loose_script_paths(paths))
+    } else {
+        crate::db::CrossFileAnalysis::default()
+    };
+
     // Single parallel scan: read each file once. All R files get
     // scan_top_level_assignments; Src files only get scan_symbols.
     let shared_data: Vec<SharedFileData> = all_files
         .par_iter()
         .filter_map(|(path, scope)| {
             let content = std::fs::read_to_string(path).ok()?;
-            let symbol_counts = if check_unused {
+            let rel_path = PathBuf::from(air_fs::relativize_path(path));
+            // Reuse the cross-file pass when it ran. Otherwise index only R/
+            // files: that pass would also index every other file of the
+            // project, which `unused_function` doesn't need.
+            let function_reads = if !check_unused || *scope != FileScope::R {
+                None
+            } else if check_unused_object {
+                cross_file.function_reads.get(&rel_path).cloned()
+            } else {
+                let parsed = air_r_parser::parse(&content, RParserOptions::default());
+                (!parsed.has_errors()).then(|| {
+                    let index = oak_semantic::build_index(
+                        &parsed.tree(),
+                        oak_semantic::NoopImportsResolver,
+                    );
+                    function_reads(&content, &parsed.syntax(), &index)
+                })
+            };
+            let symbol_counts = if check_unused && function_reads.is_none() {
                 scan_symbols(&content)
             } else {
                 HashMap::new()
@@ -355,7 +390,6 @@ pub fn make_package_analysis(
             if *scope == FileScope::R {
                 let r_dir = path.parent()?;
                 let package_root = r_dir.parent()?.to_path_buf();
-                let rel_path = PathBuf::from(air_fs::relativize_path(path));
                 let root_key = air_fs::relativize_path(r_dir);
                 Some(SharedFileData {
                     root_key,
@@ -363,6 +397,7 @@ pub fn make_package_analysis(
                     package_root,
                     assignments,
                     symbol_counts,
+                    function_reads,
                     scope: FileScope::R,
                 })
             } else {
@@ -370,7 +405,6 @@ pub fn make_package_analysis(
                 // somewhere under root/tests/, root/inst/, or root/src/.
                 let package_root = find_package_root(path)?;
                 let r_dir = package_root.join("R");
-                let rel_path = PathBuf::from(air_fs::relativize_path(path));
                 let root_key = air_fs::relativize_path(&r_dir);
                 Some(SharedFileData {
                     root_key,
@@ -378,6 +412,7 @@ pub fn make_package_analysis(
                     package_root,
                     assignments,
                     symbol_counts,
+                    function_reads,
                     scope: *scope,
                 })
             }
@@ -394,26 +429,53 @@ pub fn make_package_analysis(
         compute_unused_from_shared(
             &shared_data,
             &config.rule_options.unused_function,
-            namespace_contents,
+            namespaces,
         )
     } else {
         HashMap::new()
     };
 
-    // Reuse the database scanned above: find top-level objects read from
-    // another file, and keep the per-file indices for the lint pass to reuse.
-    // Loose scripts have no package root for the db to scan, so the lint set
-    // itself is their file universe: hand them over directly and they resolve
-    // against each other through `source()` edges.
-    let cross_file = if check_unused_object {
-        db.cross_file_used_objects(&loose_script_paths(paths))
+    // `scan_top_level_assignments` only collects functions; use the semantic
+    // indices here so `exportPattern()` also covers ordinary objects.
+    let namespace_exports = if check_unused_object {
+        let mut all_defined_names: HashMap<PathBuf, Vec<String>> = HashMap::new();
+        let top_level = ScopeId::from(0);
+        for file in shared_data.iter().filter(|file| file.scope == FileScope::R) {
+            let Some(index) = cross_file.indices.get(&file.rel_path) else {
+                continue;
+            };
+            let symbols = index.symbols(top_level);
+            all_defined_names
+                .entry(file.package_root.clone())
+                .or_default()
+                .extend(
+                    index
+                        .definitions(top_level)
+                        .iter()
+                        .map(|(_, def)| symbols.symbol(def.symbol()).name().to_string()),
+                );
+        }
+
+        namespaces
+            .iter()
+            .map(|(root, ns)| {
+                let names: Vec<&str> = all_defined_names
+                    .get(root)
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str)
+                    .collect();
+                (root.clone(), ns.exported(names))
+            })
+            .collect()
     } else {
-        crate::db::CrossFileAnalysis::default()
+        HashMap::new()
     };
 
     PackageAnalysis {
         duplicate_assignments,
         unused_functions,
+        namespace_exports,
         cross_file_used: cross_file.used,
         file_indices: cross_file.indices,
         source_index_cache: cross_file.source_index_cache,
@@ -542,41 +604,8 @@ pub(crate) fn scan_r_package_paths(paths: &[PathBuf], with_symbols: bool) -> Vec
                 package_root,
                 assignments,
                 symbol_counts,
+                function_reads: None,
                 scope: FileScope::R,
-            })
-        })
-        .collect()
-}
-
-/// Scan extra (non-R/) files into `SharedFileData` for tests. Assigns
-/// the correct `FileScope` based on the file path and also collects
-/// top-level assignments for R files.
-/// The `package_root` is the directory containing DESCRIPTION.
-#[cfg(test)]
-pub(crate) fn scan_extra_package_paths(
-    paths: &[PathBuf],
-    package_root: &Path,
-) -> Vec<SharedFileData> {
-    let r_dir = package_root.join("R");
-    let root_key = air_fs::relativize_path(&r_dir);
-    paths
-        .iter()
-        .filter_map(|path| {
-            let content = std::fs::read_to_string(path).ok()?;
-            let symbol_counts = scan_symbols(&content);
-            let rel_path = PathBuf::from(air_fs::relativize_path(path));
-            let scope = file_scope_from_path(path);
-            let assignments = match scope {
-                FileScope::Src => Vec::new(),
-                _ => scan_top_level_assignments(&content),
-            };
-            Some(SharedFileData {
-                root_key: root_key.clone(),
-                rel_path,
-                package_root: package_root.to_path_buf(),
-                assignments,
-                symbol_counts,
-                scope,
             })
         })
         .collect()

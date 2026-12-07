@@ -15,6 +15,9 @@ internal functions, meaning that they may disappear or behave differently withou
 notice if the package changes. `<<-` and `->>` assign outside the current environment
 and may lead to code that is harder to predict.
 
+In an R package, `:::` is not reported when it accesses the package itself,
+e.g. `mypkg:::internal_function()` in the tests of `mypkg`.
+
 
 ## Configuration options
 
@@ -23,6 +26,9 @@ The operation of the `undesirable_operator` rule can be customised in the [confi
 Use `operators` to fully replace the default list of undesirable operators.
 Use `extend-operators` to add to the default list.
 Specifying both is an error.
+
+Entries can be strings or inline tables mapping an operator to a custom
+message. Operator names in inline tables must be quoted.
 
 ### Default values
 
@@ -39,6 +45,9 @@ operators = [":::", "%in%"]
 
 # Or add to the defaults:
 extend-operators = ["%in%"]
+
+# Or add to the defaults, with optional messages:
+extend-operators = [{ "%notin%" = "Use `!(x %in% y)` instead." }]
 ```
 
 ## Example
