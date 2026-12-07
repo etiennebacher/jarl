@@ -35,9 +35,11 @@ pub(super) fn check_reference_index(
         variables,
     };
 
+    let scopes = target.scopes(unary)?;
+
     // A length check accepts zero values. Check the assignment first so
     // `idx <- c(0, 0); if (length(idx)) x[-idx]` still warns.
-    if let Some(value) = target.preceding_assignment(unary)? {
+    if let Some(value) = target.assigned_value(&scopes)? {
         match classify(&value)? {
             IndexValue::Zero => return Ok(IndexStatus::Zero),
             IndexValue::Empty => return Ok(IndexStatus::Empty),
@@ -45,14 +47,23 @@ pub(super) fn check_reference_index(
             IndexValue::Other | IndexValue::Unknown => {}
         }
     }
-    target.guarded_index(unary)
+    target.guarded_index(&scopes)
 }
 
-/// The ancestors of a use within its function, each with the end of the range
-/// where later writes matter, and the function where the walk stopped.
+/// The ancestors of a use within its function, and the function where the
+/// walk stopped with the end of the range where later writes matter.
 struct Scopes {
-    ancestors: Vec<(RSyntaxNode, TextSize)>,
+    ancestors: Vec<Scope>,
     function: Option<(RFunctionDefinition, TextSize)>,
+}
+
+struct Scope {
+    node: RSyntaxNode,
+    /// The end of the range where later writes matter.
+    end: TextSize,
+    /// For a statement list, the last statement that writes the reference
+    /// before `end`.
+    last_write: Option<AnyRExpression>,
 }
 
 /// A negated reference and the position where it is used.
@@ -94,7 +105,13 @@ impl Target<'_> {
                     | RSyntaxKind::R_REPEAT_STATEMENT
             )
             .then(|| ancestor.text_trimmed_range().end());
-            scopes.ancestors.push((ancestor, end));
+            let last_write = match RStatementList::cast_ref(&ancestor) {
+                Some(statements) => self.last_writing_statement(&statements, end)?,
+                None => None,
+            };
+            scopes
+                .ancestors
+                .push(Scope { node: ancestor, end, last_write });
             if let Some(loop_end) = loop_end {
                 end = end.max(loop_end);
             }
@@ -160,35 +177,24 @@ impl Target<'_> {
             && !self.has_write(body.syntax(), end)?)
     }
 
-    /// Find the preceding direct assignment, stopping at any intervening write
-    /// whose value cannot be established.
-    fn preceding_assignment(
-        &self,
-        unary: &RUnaryExpression,
-    ) -> anyhow::Result<Option<AnyRExpression>> {
-        for (ancestor, end) in self.scopes(unary)?.ancestors {
-            let Some(statements) = RStatementList::cast(ancestor) else {
-                continue;
-            };
-            // Only the last statement that writes the variable can hold its value.
-            let Some(statement) = self.last_writing_statement(&statements, end)? else {
-                continue;
-            };
-            if statement.range().end() <= self.position
-                && let AnyRExpression::RBinaryExpression(binary) =
-                    unparenthesized(statement.clone())?
-            {
-                return self.assigned_value(&binary);
-            }
+    /// Return the value of the last write before the use if it is a direct
+    /// local assignment, as in `idx <- c(1, 3)`. Only the innermost write can
+    /// hold the value. Replacement and conditional assignments can invalidate
+    /// earlier values without proving a new one.
+    fn assigned_value(&self, scopes: &Scopes) -> anyhow::Result<Option<AnyRExpression>> {
+        let Some(statement) = scopes
+            .ancestors
+            .iter()
+            .find_map(|scope| scope.last_write.as_ref())
+        else {
+            return Ok(None);
+        };
+        let AnyRExpression::RBinaryExpression(binary) = unparenthesized(statement.clone())? else {
+            return Ok(None);
+        };
+        if binary.range().end() > self.position {
             return Ok(None);
         }
-        Ok(None)
-    }
-
-    /// Recognize a direct local assignment to the variable. Replacement and
-    /// conditional assignments can invalidate earlier values without proving
-    /// a new one.
-    fn assigned_value(&self, binary: &RBinaryExpression) -> anyhow::Result<Option<AnyRExpression>> {
         let (target, value) = match binary.operator()?.kind() {
             RSyntaxKind::ASSIGN | RSyntaxKind::EQUAL => (binary.left()?, binary.right()?),
             RSyntaxKind::ASSIGN_RIGHT => (binary.right()?, binary.left()?),
@@ -201,31 +207,30 @@ impl Target<'_> {
 
     /// Look for a guard or an enclosing condition that proves the variable is
     /// nonempty, zero, or empty.
-    fn guarded_index(&self, unary: &RUnaryExpression) -> anyhow::Result<IndexStatus> {
-        let scopes = self.scopes(unary)?;
+    fn guarded_index(&self, scopes: &Scopes) -> anyhow::Result<IndexStatus> {
         let mut result = IndexStatus::Unknown;
         if let Some((function, end)) = &scopes.function
             && self.is_positive_index_parameter(function, *end)?
         {
             result = IndexStatus::Safe;
         }
-        for (ancestor, end) in scopes.ancestors {
-            let status = if let Some(statements) = RStatementList::cast_ref(&ancestor) {
-                if result == IndexStatus::Unknown && self.has_preceding_guard(&statements, end)? {
+        for scope in &scopes.ancestors {
+            let status = if let Some(statements) = RStatementList::cast_ref(&scope.node) {
+                if result == IndexStatus::Unknown && self.has_preceding_guard(&statements, scope)? {
                     IndexStatus::Safe
                 } else {
                     IndexStatus::Unknown
                 }
-            } else if let Some(statement) = RForStatement::cast_ref(&ancestor) {
-                if self.for_index_is_positive(&statement, end)? {
+            } else if let Some(statement) = RForStatement::cast_ref(&scope.node) {
+                if self.for_index_is_positive(&statement, scope.end)? {
                     IndexStatus::Safe
                 } else {
                     IndexStatus::Unknown
                 }
             } else if let Some((condition, branch, truth)) =
-                enclosing_condition(&ancestor, self.position)?
+                enclosing_condition(&scope.node, self.position)?
             {
-                self.branch_status(condition, branch, truth, end)?
+                self.branch_status(condition, branch, truth, scope.end)?
             } else {
                 IndexStatus::Unknown
             };
@@ -283,17 +288,17 @@ impl Target<'_> {
     fn has_preceding_guard(
         &self,
         statements: &RStatementList,
-        end: TextSize,
+        scope: &Scope,
     ) -> anyhow::Result<bool> {
         // A guard counts only if no later statement writes the variable. The
         // writing statement itself can still be a guard: writes on its exiting
         // path don't matter.
         let range = statements.syntax().text_trimmed_range();
-        let lower = match self.last_writing_statement(statements, end)? {
+        let lower = match &scope.last_write {
             Some(statement) => statement.range().start(),
             None => range.start(),
         };
-        let mut upper = range.end().min(end);
+        let mut upper = range.end().min(scope.end);
         while let Some(candidate) = self.variables.last_guard(&self.root, lower, upper) {
             let Some(statement) = statement_at(statements, candidate) else {
                 upper = candidate;
