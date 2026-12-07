@@ -263,9 +263,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-0]
-          |   -- The negated index is zero, so it selects no elements.
+          |   -- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-FALSE]"), @"
@@ -273,9 +273,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-FALSE]
-          |   ------ The negated index is zero, so it selects no elements.
+          |   ------ This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(FALSE)]"), @"
@@ -283,9 +283,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(FALSE)]
-          |   --------- The negated index is zero, so it selects no elements.
+          |   --------- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(0:0)]"), @"
@@ -293,9 +293,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(0:0)]
-          |   ------ The negated index is zero, so it selects no elements.
+          |   ------ This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         // R truncates subscripts toward zero, so these select nothing too.
@@ -304,9 +304,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-0.5]
-          |   ---- The negated index is zero, so it selects no elements.
+          |   ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(1 - 1)]"), @"
@@ -314,9 +314,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(1 - 1)]
-          |   -------- The negated index is zero, so it selects no elements.
+          |   -------- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(0.5:1)]"), @"
@@ -324,9 +324,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(0.5:1)]
-          |   -------- The negated index is zero, so it selects no elements.
+          |   -------- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(0.5, 0)]"), @"
@@ -334,9 +334,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(0.5, 0)]
-          |   ---------- The negated index is zero, so it selects no elements.
+          |   ---------- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[((-idx))]"), @"
@@ -344,9 +344,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[((-idx))]
-          |   -------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   -------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-which(x == 99)]"), @"
@@ -354,9 +354,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-which(x == 99)]
-          |   --------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   --------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-seq_len(n)]"), @"
@@ -364,9 +364,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-seq_len(n)]
-          |   ----------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ----------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(idx > -1)]"), @"
@@ -374,9 +374,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(idx > -1)]
-          |   ----------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ----------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-head(idx, 1)]"), @"
@@ -384,9 +384,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-head(idx, 1)]
-          |   ------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-length(y)]"), @"
@@ -394,9 +394,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-length(y)]
-          |   ---------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-other::c(1, 2)]"), @"
@@ -404,9 +404,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-other::c(1, 2)]
-          |   --------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   --------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(recursive = 1, idx)]"), @"
@@ -414,9 +414,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(recursive = 1, idx)]
-          |   ---------------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx, 0.5)]"), @"
@@ -424,9 +424,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx, 0.5)]
-          |   ------------ Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ------------ If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx, 0)]"), @"
@@ -434,9 +434,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx, 0)]
-          |   ---------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx, NULL)]"), @"
@@ -444,9 +444,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx, NULL)]
-          |   ------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx, FALSE)]"), @"
@@ -454,9 +454,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx, FALSE)]
-          |   -------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   -------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx, -1)]"), @"
@@ -464,9 +464,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx, -1)]
-          |   ----------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ----------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx, use.names = 1)]"), @"
@@ -474,9 +474,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx, use.names = 1)]
-          |   ---------------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx1, idx2)]"), @"
@@ -484,9 +484,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx1, idx2)]
-          |   -------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   -------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(idx, 0.5:1)]"), @"
@@ -494,9 +494,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(idx, 0.5:1)]
-          |   -------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   -------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(0, 0)]"), @"
@@ -504,9 +504,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(0, 0)]
-          |   -------- The negated index is zero, so it selects no elements.
+          |   -------- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-c(0, NULL)]"), @"
@@ -514,9 +514,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-c(0, NULL)]
-          |   ----------- The negated index is zero, so it selects no elements.
+          |   ----------- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-other::length(x)]"), @"
@@ -524,9 +524,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-other::length(x)]
-          |   ----------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ----------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-length(x), ]"), @"
@@ -534,9 +534,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-length(x), ]
-          |   ---------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("f()[-length(f())]"), @"
@@ -544,9 +544,9 @@ mod tests {
          --> <test>:1:5
           |
         1 | f()[-length(f())]
-          |     ------------ Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ------------ If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // A constant operand does not make the whole expression constant.
@@ -555,9 +555,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(idx + 1)]
-          |   ---------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(length(idx) + 1)]"), @"
@@ -565,9 +565,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(length(idx) + 1)]
-          |   ------------------ Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ------------------ If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Unknown operators may return empty values even with constant operands.
@@ -576,9 +576,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(1 %custom% 2)]
-          |   --------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   --------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-rows, -cols, drop = FALSE]"), @"
@@ -586,16 +586,16 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-rows, -cols, drop = FALSE]
-          |   ----- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ----- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         warning: negative_index
          --> <test>:1:10
           |
         1 | x[-rows, -cols, drop = FALSE]
-          |          ----- Non-literal negative indices may produce unexpected results when empty or zero.
+          |          ----- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 2 errors.
         ");
         assert_snapshot!(snapshot_lint("x[y[-idx]]"), @"
@@ -603,9 +603,9 @@ mod tests {
          --> <test>:1:5
           |
         1 | x[y[-idx]]
-          |     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-idx] <- value"), @"
@@ -613,9 +613,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-idx] <- value
-          |   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
     }
@@ -627,9 +627,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-which.max(x)]
-          |   ------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-which.min(x)]"), @"
@@ -637,9 +637,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-which.min(x)]
-          |   ------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(length(x) - 1)]"), @"
@@ -647,9 +647,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(length(x) - 1)]
-          |   ---------------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(1:n - 1)]"), @"
@@ -657,9 +657,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(1:n - 1)]
-          |   ---------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-(1:n * 0)]"), @"
@@ -667,9 +667,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-(1:n * 0)]
-          |   ---------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 1:n - 1; x[-idx]"), @"
@@ -677,9 +677,9 @@ mod tests {
          --> <test>:1:19
           |
         1 | idx <- 1:n - 1; x[-idx]
-          |                   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("dt[, -x]"), @"
@@ -687,9 +687,9 @@ mod tests {
          --> <test>:1:6
           |
         1 | dt[, -x]
-          |      -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |      -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("for (i in 1:n) x[-i]"), @"
@@ -697,9 +697,9 @@ mod tests {
          --> <test>:1:18
           |
         1 | for (i in 1:n) x[-i]
-          |                  -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                  -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("for (i in values) x[-i]"), @"
@@ -707,9 +707,9 @@ mod tests {
          --> <test>:1:21
           |
         1 | for (i in values) x[-i]
-          |                     -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                     -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("df[-nrow(df)]"), @"
@@ -717,9 +717,9 @@ mod tests {
          --> <test>:1:4
           |
         1 | df[-nrow(df)]
-          |    --------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |    --------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("for (i in 1:0) x[-i]"), @"
@@ -727,9 +727,9 @@ mod tests {
          --> <test>:1:18
           |
         1 | for (i in 1:0) x[-i]
-          |                  -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                  -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("for (i in other::seq_len(3)) x[-i]"), @"
@@ -737,9 +737,9 @@ mod tests {
          --> <test>:1:32
           |
         1 | for (i in other::seq_len(3)) x[-i]
-          |                                -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("for (i in seq_along(x)) { i <- f(); x[-i] }"), @"
@@ -747,9 +747,9 @@ mod tests {
          --> <test>:1:39
           |
         1 | for (i in seq_along(x)) { i <- f(); x[-i] }
-          |                                       -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                       -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("for (i in seq_along(x[-i])) print(i)"), @"
@@ -757,9 +757,9 @@ mod tests {
          --> <test>:1:23
           |
         1 | for (i in seq_along(x[-i])) print(i)
-          |                       -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                       -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("df[-nrow(other), ]"), @"
@@ -767,9 +767,9 @@ mod tests {
          --> <test>:1:4
           |
         1 | df[-nrow(other), ]
-          |    ------------ Non-literal negative indices may produce unexpected results when empty or zero.
+          |    ------------ If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("df[, -nrow(df)]"), @"
@@ -777,9 +777,9 @@ mod tests {
          --> <test>:1:6
           |
         1 | df[, -nrow(df)]
-          |      --------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |      --------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("dt[, -.N]"), @"
@@ -787,9 +787,9 @@ mod tests {
          --> <test>:1:6
           |
         1 | dt[, -.N]
-          |      --- Non-literal negative indices may produce unexpected results when empty or zero.
+          |      --- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-n(1)]"), @"
@@ -797,9 +797,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-n(1)]
-          |   ----- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ----- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x[-other::n()]"), @"
@@ -807,9 +807,9 @@ mod tests {
          --> <test>:1:3
           |
         1 | x[-other::n()]
-          |   ----------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ----------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("df[-n(), ]"), @"
@@ -817,9 +817,9 @@ mod tests {
          --> <test>:1:4
           |
         1 | df[-n(), ]
-          |    ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |    ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
     }
@@ -832,9 +832,9 @@ mod tests {
          --> <test>:1:26
           |
         1 | length(idx) > 0 || any(x[-idx])
-          |                          ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                          ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("length(idx) > 0 && { idx <- g(); any(x[-idx]) }"), @"
@@ -842,9 +842,9 @@ mod tests {
          --> <test>:1:40
           |
         1 | length(idx) > 0 && { idx <- g(); any(x[-idx]) }
-          |                                        ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                        ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx == 0 && any(x[-idx])"), @"
@@ -852,9 +852,9 @@ mod tests {
          --> <test>:1:19
           |
         1 | idx == 0 && any(x[-idx])
-          |                   ---- The negated index is zero, so it selects no elements.
+          |                   ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (idx == 0) x[-idx]"), @"
@@ -862,9 +862,9 @@ mod tests {
          --> <test>:1:17
           |
         1 | if (idx == 0) x[-idx]
-          |                 ---- The negated index is zero, so it selects no elements.
+          |                 ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (idx != 0) NULL else x[-idx]"), @"
@@ -872,9 +872,9 @@ mod tests {
          --> <test>:1:27
           |
         1 | if (idx != 0) NULL else x[-idx]
-          |                           ---- The negated index is zero, so it selects no elements.
+          |                           ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (idx >= 0) x[-idx]"), @"
@@ -882,9 +882,9 @@ mod tests {
          --> <test>:1:17
           |
         1 | if (idx >= 0) x[-idx]
-          |                 ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                 ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (idx == 0 && flag) x[-idx]"), @"
@@ -892,9 +892,9 @@ mod tests {
          --> <test>:1:25
           |
         1 | if (idx == 0 && flag) x[-idx]
-          |                         ---- The negated index is zero, so it selects no elements.
+          |                         ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (idx == 0 || flag) x[-idx]"), @"
@@ -902,9 +902,9 @@ mod tests {
          --> <test>:1:25
           |
         1 | if (idx == 0 || flag) x[-idx]
-          |                         ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                         ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (idx == 0 || 0L == idx) x[-idx]"), @"
@@ -912,9 +912,9 @@ mod tests {
          --> <test>:1:30
           |
         1 | if (idx == 0 || 0L == idx) x[-idx]
-          |                              ---- The negated index is zero, so it selects no elements.
+          |                              ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(idx) && idx == 0) x[-idx]"), @"
@@ -922,9 +922,9 @@ mod tests {
          --> <test>:1:32
           |
         1 | if (length(idx) && idx == 0) x[-idx]
-          |                                ---- The negated index is zero, so it selects no elements.
+          |                                ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint(
@@ -937,9 +937,9 @@ mod tests {
          --> <test>:3:5
           |
         3 |   x[-idx]
-          |     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(idx) >= 0) x[-idx]"), @"
@@ -947,9 +947,9 @@ mod tests {
          --> <test>:1:25
           |
         1 | if (length(idx) >= 0) x[-idx]
-          |                         ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                         ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(idx) > 0 || verbose) x[-idx]"), @"
@@ -957,9 +957,9 @@ mod tests {
          --> <test>:1:35
           |
         1 | if (length(idx) > 0 || verbose) x[-idx]
-          |                                   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(idx) > 0 && verbose) NULL else x[-idx]"), @"
@@ -967,9 +967,9 @@ mod tests {
          --> <test>:1:45
           |
         1 | if (length(idx) > 0 && verbose) NULL else x[-idx]
-          |                                             ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                             ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(other) > 0) x[-idx]"), @"
@@ -977,9 +977,9 @@ mod tests {
          --> <test>:1:26
           |
         1 | if (length(other) > 0) x[-idx]
-          |                          ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                          ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (other::length(idx) > 0) x[-idx]"), @"
@@ -987,9 +987,9 @@ mod tests {
          --> <test>:1:31
           |
         1 | if (other::length(idx) > 0) x[-idx]
-          |                               ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                               ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // A false length check and uses in the condition itself are not protected.
@@ -998,9 +998,9 @@ mod tests {
          --> <test>:1:30
           |
         1 | if (length(idx)) NULL else x[-idx]
-          |                              ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                              ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("while (length(idx) > length(x[-idx])) {}"), @"
@@ -1008,9 +1008,9 @@ mod tests {
          --> <test>:1:31
           |
         1 | while (length(idx) > length(x[-idx])) {}
-          |                               ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                               ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
     }
@@ -1022,9 +1022,9 @@ mod tests {
          --> <test>:1:17
           |
         1 | idx <- FALSE; x[-idx]
-          |                 ---- The negated index is zero, so it selects no elements.
+          |                 ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x <- 1:3\nidx <- 0\nx[-idx]"), @"
@@ -1032,9 +1032,9 @@ mod tests {
          --> <test>:3:3
           |
         3 | x[-idx]
-          |   ---- The negated index is zero, so it selects no elements.
+          |   ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 0:0; x[-idx]"), @"
@@ -1042,9 +1042,9 @@ mod tests {
          --> <test>:1:15
           |
         1 | idx <- 0:0; x[-idx]
-          |               ---- The negated index is zero, so it selects no elements.
+          |               ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 2 - 2; x[-idx]"), @"
@@ -1052,9 +1052,9 @@ mod tests {
          --> <test>:1:17
           |
         1 | idx <- 2 - 2; x[-idx]
-          |                 ---- The negated index is zero, so it selects no elements.
+          |                 ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- -c(0, 0); x[-idx]"), @"
@@ -1062,9 +1062,9 @@ mod tests {
          --> <test>:1:20
           |
         1 | idx <- -c(0, 0); x[-idx]
-          |                    ---- The negated index is zero, so it selects no elements.
+          |                    ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- c(0, 0); if (length(idx)) x[-idx]"), @"
@@ -1072,9 +1072,9 @@ mod tests {
          --> <test>:1:36
           |
         1 | idx <- c(0, 0); if (length(idx)) x[-idx]
-          |                                    ---- The negated index is zero, so it selects no elements.
+          |                                    ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- c(); x[-idx]"), @"
@@ -1082,9 +1082,9 @@ mod tests {
          --> <test>:1:15
           |
         1 | idx <- c(); x[-idx]
-          |               ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |               ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- c(NULL); x[-idx]"), @"
@@ -1092,9 +1092,9 @@ mod tests {
          --> <test>:1:19
           |
         1 | idx <- c(NULL); x[-idx]
-          |                   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- c(0.5); x[-idx]"), @"
@@ -1102,9 +1102,9 @@ mod tests {
          --> <test>:1:18
           |
         1 | idx <- c(0.5); x[-idx]
-          |                  ---- The negated index is zero, so it selects no elements.
+          |                  ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 1; idx <- (+(-((0L)))); if (length(idx)) x[-idx]"), @"
@@ -1112,9 +1112,9 @@ mod tests {
          --> <test>:1:51
           |
         1 | idx <- 1; idx <- (+(-((0L)))); if (length(idx)) x[-idx]
-          |                                                   ---- The negated index is zero, so it selects no elements.
+          |                                                   ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
         // A conditional assignment need not execute.
@@ -1123,9 +1123,9 @@ mod tests {
          --> <test>:1:23
           |
         1 | if (flag) idx <- 0; x[-idx]
-          |                       ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                       ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Only direct local assignments of numeric literals establish nonemptiness.
@@ -1134,9 +1134,9 @@ mod tests {
          --> <test>:1:16
           |
         1 | idx[1] <- 1; x[-idx]
-          |                ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <<- 1; x[-idx]"), @"
@@ -1144,9 +1144,9 @@ mod tests {
          --> <test>:1:14
           |
         1 | idx <<- 1; x[-idx]
-          |              ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |              ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("1 ->> idx; x[-idx]"), @"
@@ -1154,9 +1154,9 @@ mod tests {
          --> <test>:1:14
           |
         1 | 1 ->> idx; x[-idx]
-          |              ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |              ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- length(x); x[-idx]"), @"
@@ -1164,9 +1164,9 @@ mod tests {
          --> <test>:1:21
           |
         1 | idx <- length(x); x[-idx]
-          |                     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
     }
@@ -1180,9 +1180,9 @@ mod tests {
          --> <test>:1:50
           |
         1 | if (length(idx) > 0) { idx %<>% setdiff(drop); x[-idx] }
-          |                                                  ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                  ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         "
         );
@@ -1193,9 +1193,9 @@ mod tests {
          --> <test>:1:52
           |
         1 | if (length(idx) > 0) { assign('idx', integer()); x[-idx] }
-          |                                                    ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                    ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         "
         );
@@ -1206,9 +1206,9 @@ mod tests {
          --> <test>:1:69
           |
         1 | stopifnot(length(idx) > 0); base::assign(value = f(), x = 'idx'); x[-idx]
-          |                                                                     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                                     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         "
         );
@@ -1218,9 +1218,9 @@ mod tests {
          --> <test>:1:35
           |
         1 | idx <- 0; idx <- get_indices(); x[-idx]
-          |                                   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 1; if (flag) { idx <- NULL; x[-idx] }"), @"
@@ -1228,9 +1228,9 @@ mod tests {
          --> <test>:1:38
           |
         1 | idx <- 1; if (flag) { idx <- NULL; x[-idx] }
-          |                                      ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                      ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Rightward and replacement assignments also modify the index.
@@ -1244,9 +1244,9 @@ mod tests {
          --> <test>:3:5
           |
         3 |   x[-idx]
-          |     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint(
@@ -1259,9 +1259,9 @@ mod tests {
          --> <test>:3:5
           |
         3 |   x[-idx]
-          |     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint(
@@ -1274,9 +1274,9 @@ mod tests {
          --> <test>:3:5
           |
         3 |   x[-idx]
-          |     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Writes while evaluating a condition invalidate its evidence.
@@ -1285,9 +1285,9 @@ mod tests {
          --> <test>:1:49
           |
         1 | idx <- 1; if ({ idx <- f(); flag }) NULL else x[-idx]
-          |                                                 ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                 ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(idx) > 0 && { idx <- f(); TRUE }) x[-idx]"), @"
@@ -1295,9 +1295,9 @@ mod tests {
          --> <test>:1:48
           |
         1 | if (length(idx) > 0 && { idx <- f(); TRUE }) x[-idx]
-          |                                                ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // A loop variable or a later iteration can change the index.
@@ -1310,9 +1310,9 @@ mod tests {
          --> <test>:2:25
           |
         2 |   for (idx in values) x[-idx]
-          |                         ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                         ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint(
@@ -1327,9 +1327,9 @@ mod tests {
          --> <test>:3:7
           |
         3 |     x[-idx]
-          |       ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |       ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Preceding assignments must also survive subsequent loop iterations.
@@ -1338,9 +1338,9 @@ mod tests {
          --> <test>:1:31
           |
         1 | idx <- 1; while (running) { x[-idx]; idx <- integer() }
-          |                               ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                               ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 1\nwhile (running) idx <- x[-idx] # comment\n"), @"
@@ -1348,9 +1348,9 @@ mod tests {
          --> <test>:2:26
           |
         2 | while (running) idx <- x[-idx] # comment
-          |                          ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                          ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("idx <- 1\nwhile (running) if (flag) idx <- f() else x[-idx]"), @"
@@ -1358,9 +1358,9 @@ mod tests {
          --> <test>:2:45
           |
         2 | while (running) if (flag) idx <- f() else x[-idx]
-          |                                             ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                             ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // An inner loop can invalidate the outer while condition.
@@ -1376,9 +1376,9 @@ mod tests {
          --> <test>:3:7
           |
         3 |     x[-idx]
-          |       ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |       ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // A deferred function can run after the checked value changes.
@@ -1387,9 +1387,9 @@ mod tests {
          --> <test>:1:35
           |
         1 | if (length(idx) > 0) function() x[-idx]
-          |                                   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Inside the function, the variable is a parameter or a local copy.
@@ -1398,9 +1398,9 @@ mod tests {
          --> <test>:1:48
           |
         1 | if (length(idx) > 0) lapply(l, function(idx) v[-idx])
-          |                                                ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(
@@ -1410,9 +1410,9 @@ mod tests {
          --> <test>:1:58
           |
         1 | if (length(idx) > 0) lapply(l, function(v) { idx <- v; v[-idx] })
-          |                                                          ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                          ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         "
         );
@@ -1424,9 +1424,9 @@ mod tests {
          --> <test>:1:46
           |
         1 | if (length(idx) > 0) lapply(l, function(v) v[-idx], idx <- 0)
-          |                                              ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                              ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         "
         );
@@ -1436,9 +1436,9 @@ mod tests {
          --> <test>:1:25
           |
         1 | lapply(l, function(i) x[-i])
-          |                         -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                         -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("sapply(seq_along(x), function(v, i) x[-i])"), @"
@@ -1446,9 +1446,9 @@ mod tests {
          --> <test>:1:39
           |
         1 | sapply(seq_along(x), function(v, i) x[-i])
-          |                                       -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                       -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("Map(function(i) x[-i], seq_along(x))"), @"
@@ -1456,9 +1456,9 @@ mod tests {
          --> <test>:1:19
           |
         1 | Map(function(i) x[-i], seq_along(x))
-          |                   -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                   -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(
@@ -1468,9 +1468,9 @@ mod tests {
          --> <test>:1:50
           |
         1 | sapply(seq_along(x), function(i) { i <- i - 1; x[-i] })
-          |                                                  -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                  -- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         "
         );
@@ -1479,9 +1479,9 @@ mod tests {
          --> <test>:1:35
           |
         1 | idx <- 0; lapply(l, function(v) v[-idx])
-          |                                   ---- The negated index is zero, so it selects no elements.
+          |                                   ---- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
     }
@@ -1493,9 +1493,9 @@ mod tests {
          --> <test>:2:3
           |
         2 | x[-idx]
-          |   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // The exit condition must preserve the index and reject the empty case.
@@ -1507,9 +1507,9 @@ x[-idx]"
          --> <test>:2:3
           |
         2 | x[-idx]
-          |   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(idx)) stop('nonempty'); x[-idx]"), @"
@@ -1517,9 +1517,9 @@ x[-idx]"
          --> <test>:1:38
           |
         1 | if (length(idx)) stop('nonempty'); x[-idx]
-          |                                      ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                      ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Conditional exits must cover both branches.
@@ -1535,9 +1535,9 @@ x[-idx]"
          --> <test>:5:5
           |
         5 |   x[-idx]
-          |     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint(
@@ -1552,9 +1552,9 @@ x[-idx]"
          --> <test>:5:5
           |
         5 |   x[-idx]
-          |     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // The surviving branch must preserve the index.
@@ -1563,9 +1563,9 @@ x[-idx]"
          --> <test>:1:51
           |
         1 | if (length(idx)) idx <- f() else stop('empty'); x[-idx]
-          |                                                   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (!length(idx)) stop('empty') else idx <- f(); x[-idx]"), @"
@@ -1573,9 +1573,9 @@ x[-idx]"
          --> <test>:1:52
           |
         1 | if (!length(idx)) stop('empty') else idx <- f(); x[-idx]
-          |                                                    ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                    ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Caught errors and exits confined to another loop do not protect following code.
@@ -1584,9 +1584,9 @@ x[-idx]"
          --> <test>:1:64
           |
         1 | if (!length(idx)) tryCatch(stop('empty'), error = identity); x[-idx]
-          |                                                                ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                                ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (!length(idx)) repeat { break }; x[-idx]"), @"
@@ -1594,9 +1594,9 @@ x[-idx]"
          --> <test>:1:39
           |
         1 | if (!length(idx)) repeat { break }; x[-idx]
-          |                                       ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                       ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // A check after the use cannot protect it.
@@ -1605,9 +1605,9 @@ x[-idx]"
          --> <test>:1:3
           |
         1 | x[-idx]; if (!length(idx)) stop('empty')
-          |   ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
     }
@@ -1620,9 +1620,9 @@ x[-idx]"
          --> <test>:1:27
           |
         1 | if (any(idx > 0, TRUE)) x[-idx]
-          |                           ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                           ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (all(idx > 0)) x[-idx]"), @"
@@ -1630,9 +1630,9 @@ x[-idx]"
          --> <test>:1:21
           |
         1 | if (all(idx > 0)) x[-idx]
-          |                     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // stopifnot() accepts empty comparisons, including their negation.
@@ -1641,9 +1641,9 @@ x[-idx]"
          --> <test>:1:23
           |
         1 | stopifnot(idx > 0); x[-idx]
-          |                       ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                       ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("stopifnot(!(idx <= 0)); x[-idx]"), @"
@@ -1651,9 +1651,9 @@ x[-idx]"
          --> <test>:1:27
           |
         1 | stopifnot(!(idx <= 0)); x[-idx]
-          |                           ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                           ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("stopifnot(idx > 0 || TRUE); x[-idx]"), @"
@@ -1661,9 +1661,9 @@ x[-idx]"
          --> <test>:1:31
           |
         1 | stopifnot(idx > 0 || TRUE); x[-idx]
-          |                               ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                               ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Special evaluation arguments are not ordinary assertions.
@@ -1672,9 +1672,9 @@ x[-idx]"
          --> <test>:1:39
           |
         1 | stopifnot(exprs = length(idx) > 0); x[-idx]
-          |                                       ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                       ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // An assertion must preserve the index and finish before the use.
@@ -1683,9 +1683,9 @@ x[-idx]"
          --> <test>:1:53
           |
         1 | stopifnot(length(idx) > 0, { idx <- f(); TRUE }); x[-idx]
-          |                                                     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("stopifnot(length(idx) > 0, length(x[-idx]) > 0)"), @"
@@ -1693,9 +1693,9 @@ x[-idx]"
          --> <test>:1:37
           |
         1 | stopifnot(length(idx) > 0, length(x[-idx]) > 0)
-          |                                     ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
     }
@@ -1717,9 +1717,9 @@ x[-idx]"
          --> <test>:1:3
           |
         1 | x[-obj$idx]
-          |   -------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |   -------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (length(obj$a) > 0) x[-obj$b]"), @"
@@ -1727,9 +1727,9 @@ x[-idx]"
          --> <test>:1:26
           |
         1 | if (length(obj$a) > 0) x[-obj$b]
-          |                          ------ Non-literal negative indices may produce unexpected results when empty or zero.
+          |                          ------ If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         // Writing the object can change the field.
@@ -1738,9 +1738,9 @@ x[-idx]"
          --> <test>:1:42
           |
         1 | if (length(obj$idx) > 0) { obj <- f(); x[-obj$idx] }
-          |                                          -------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                          -------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
         assert_snapshot!(
@@ -1750,9 +1750,9 @@ x[-idx]"
          --> <test>:1:52
           |
         1 | if (length(obj$idx) > 0) lapply(l, function(obj) x[-obj$idx])
-          |                                                    -------- Non-literal negative indices may produce unexpected results when empty or zero.
+          |                                                    -------- If this index is empty or zero, negating it drops every element instead of none.
           |
-          = help: Handle empty or zero indices explicitly, or use a logical index.
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         "
         );
@@ -1761,9 +1761,9 @@ x[-idx]"
          --> <test>:1:17
           |
         1 | obj$idx <- 0; x[-obj$idx]
-          |                 -------- The negated index is zero, so it selects no elements.
+          |                 -------- This index is zero, so negating it drops every element instead of none.
           |
-          = help: Handle zero indices explicitly or use a logical index.
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
     }

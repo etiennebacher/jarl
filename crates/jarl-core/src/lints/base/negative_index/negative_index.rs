@@ -117,13 +117,13 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
         };
         let (message, suggestion) = if zero_index {
             (
-                "The negated index is zero, so it selects no elements.",
-                "Handle zero indices explicitly or use a logical index.",
+                "This index is zero, so negating it drops every element instead of none.",
+                "Use a logical index, or handle a zero index explicitly.",
             )
         } else {
             (
-                "Non-literal negative indices may produce unexpected results when empty or zero.",
-                "Handle empty or zero indices explicitly, or use a logical index.",
+                "If this index is empty or zero, negating it drops every element instead of none.",
+                "Use a logical index, or check that the index is nonempty and nonzero first.",
             )
         };
         diagnostics.push(Diagnostic::new(
