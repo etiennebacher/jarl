@@ -120,7 +120,7 @@ mod tests {
         1 | (x + 1) |> abs()
           | ---------------- Avoid using a pipe for an expression with only one function call.
           |
-          = help: Replace with `abs((x + 1))`.
+          = help: Replace with `abs(x + 1)`.
         Found 1 error.
         "
         );
@@ -182,6 +182,8 @@ mod tests {
                     "x |> sum()",
                     "1:10 %>% sum()",
                     "(x + 1) |> abs()",
+                    "(y ~ x) |> lm()",
+                    "(a = 1) |> f()",
                     "x |> # preserve comment\n  f()",
                     "x %!>% sum()",
                     "x %>% { sum(.) }",

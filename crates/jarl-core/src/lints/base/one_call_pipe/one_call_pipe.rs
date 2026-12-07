@@ -138,8 +138,27 @@ fn pipe_replacement(
     }
 
     let function_text = call.function()?.syntax().text_trimmed();
-    let replacement = format!("{function_text}({})", left.syntax().text_trimmed());
+    let argument = argument_text(left)?;
+    let replacement = format!("{function_text}({argument})");
     Ok(Some(replacement))
+}
+
+/// Returns the text of `left` for use as a call argument. Drops the outer
+/// parentheses of `(x + 1)`, which aren't needed inside a call. Keeps them
+/// for `(a = 1)`, which would otherwise become a named argument.
+fn argument_text(left: AnyRExpression) -> anyhow::Result<String> {
+    if let AnyRExpression::RParenthesizedExpression(parenthesized) = &left {
+        let body = parenthesized.body()?;
+        let is_equal_assignment = matches!(
+            &body,
+            AnyRExpression::RBinaryExpression(binary)
+                if binary.operator().is_ok_and(|operator| operator.kind() == RSyntaxKind::EQUAL)
+        );
+        if !is_equal_assignment {
+            return Ok(body.syntax().text_trimmed().to_string());
+        }
+    }
+    Ok(left.syntax().text_trimmed().to_string())
 }
 
 /// Checks whether `node`, or any node inside it, is a call or a pipe.
