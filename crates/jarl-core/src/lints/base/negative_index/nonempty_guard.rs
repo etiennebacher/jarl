@@ -1,4 +1,4 @@
-use crate::utils::{StatementsExt, get_arg_by_name};
+use crate::utils::{Formals, StatementsExt, get_arg, get_arg_by_name};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList, TextSize, WalkEvent};
 use oak_core::syntax_ext::RIdentifierExt;
@@ -43,6 +43,13 @@ pub(super) fn check_identifier_index(
     target.guarded_index(unary)
 }
 
+/// The ancestors of a use within its function, each with the end of the range
+/// where later writes matter, and the function where the walk stopped.
+struct Scopes {
+    ancestors: Vec<(RSyntaxNode, TextSize)>,
+    function: Option<(RFunctionDefinition, TextSize)>,
+}
+
 /// A negated variable and the position where it is used.
 struct Target<'a> {
     name: String,
@@ -58,14 +65,17 @@ impl Target<'_> {
     /// function is an argument of a call, such as `lapply(l, function(v) v[-idx])`.
     /// Such a function usually runs during the call and sees the same
     /// variable, so evidence outside it still applies.
-    fn scopes(&self, unary: &RUnaryExpression) -> anyhow::Result<Vec<(RSyntaxNode, TextSize)>> {
-        let mut scopes = Vec::new();
+    fn scopes(&self, unary: &RUnaryExpression) -> anyhow::Result<Scopes> {
+        let mut scopes = Scopes { ancestors: Vec::new(), function: None };
         let mut end = self.position;
         for ancestor in unary.syntax().ancestors().skip(1) {
-            if let Some(function) = RFunctionDefinition::cast_ref(&ancestor) {
+            if let Some(function) = RFunctionDefinition::cast(ancestor.clone()) {
                 match self.calling_function(&function)? {
                     Some(call) => end = end.max(call.range().end()),
-                    None => break,
+                    None => {
+                        scopes.function = Some((function, end));
+                        break;
+                    }
                 }
                 continue;
             }
@@ -76,7 +86,7 @@ impl Target<'_> {
                     | RSyntaxKind::R_REPEAT_STATEMENT
             )
             .then(|| ancestor.text_trimmed_range().end());
-            scopes.push((ancestor, end));
+            scopes.ancestors.push((ancestor, end));
             if let Some(loop_end) = loop_end {
                 end = end.max(loop_end);
             }
@@ -99,14 +109,47 @@ impl Target<'_> {
         if self.has_write(body.syntax(), body.range().end())? {
             return Ok(None);
         }
-        let argument = function
-            .syntax()
-            .ancestors()
-            .skip(1)
-            .find(|node| !RParenthesizedExpression::can_cast(node.kind()));
-        Ok(argument
-            .filter(|node| RArgument::can_cast(node.kind()))
-            .and_then(|argument| argument.ancestors().find_map(RCall::cast)))
+        Ok(argument_call(function))
+    }
+
+    /// Recognize `lapply(seq_along(x), function(i) x[-i])` and similar calls,
+    /// which pass positive indices to the first parameter one at a time, like
+    /// a `for` loop. A write after the use in one call doesn't affect the next
+    /// call, so scan the body only up to `end`.
+    fn is_positive_index_parameter(
+        &self,
+        function: &RFunctionDefinition,
+        end: TextSize,
+    ) -> anyhow::Result<bool> {
+        let Some(first) = function.parameters()?.items().iter().next() else {
+            return Ok(false);
+        };
+        let is_first = matches!(
+            first?.name()?,
+            AnyRParameterName::RIdentifier(identifier) if identifier.name_text() == self.name
+        );
+        let Some(call) = argument_call(function).filter(|_| is_first) else {
+            return Ok(false);
+        };
+        let Some((name, package)) = call_name_and_package(&call)? else {
+            return Ok(false);
+        };
+        let formals: Formals = match (name.as_str(), package.as_deref()) {
+            ("lapply" | "sapply" | "vapply", None | Some("base")) => &["X", "FUN"],
+            (
+                "map" | "map_lgl" | "map_int" | "map_dbl" | "map_chr" | "map_vec" | "walk",
+                None | Some("purrr"),
+            ) => &[".x", ".f"],
+            _ => return Ok(false),
+        };
+        let argument = |name| get_arg(&call, formals, name).and_then(|argument| argument.value());
+        let (Some(data), Some(applied)) = (argument(formals[0]), argument(formals[1])) else {
+            return Ok(false);
+        };
+        let body = function.body()?;
+        Ok(unparenthesized(applied)?.syntax() == function.syntax()
+            && is_positive_index_sequence(data)?
+            && !self.has_write(body.syntax(), end)?)
     }
 
     /// Find the preceding direct assignment, stopping at any intervening write
@@ -115,7 +158,7 @@ impl Target<'_> {
         &self,
         unary: &RUnaryExpression,
     ) -> anyhow::Result<Option<AnyRExpression>> {
-        for (ancestor, end) in self.scopes(unary)? {
+        for (ancestor, end) in self.scopes(unary)?.ancestors {
             let Some(statements) = RStatementList::cast(ancestor) else {
                 continue;
             };
@@ -152,8 +195,14 @@ impl Target<'_> {
     /// Look for a guard or an enclosing condition that proves the variable is
     /// nonempty or zero.
     fn guarded_index(&self, unary: &RUnaryExpression) -> anyhow::Result<IndexStatus> {
+        let scopes = self.scopes(unary)?;
         let mut result = IndexStatus::Unknown;
-        for (ancestor, end) in self.scopes(unary)? {
+        if let Some((function, end)) = &scopes.function
+            && self.is_positive_index_parameter(function, *end)?
+        {
+            result = IndexStatus::Safe;
+        }
+        for (ancestor, end) in scopes.ancestors {
             let status = if let Some(statements) = RStatementList::cast_ref(&ancestor) {
                 if result == IndexStatus::Unknown && self.has_preceding_guard(&statements, end)? {
                     IndexStatus::Safe
@@ -585,6 +634,19 @@ fn enclosing_condition(
         }
     }
     Ok(None)
+}
+
+/// Return the call that takes `function` as an argument, as in
+/// `lapply(l, function(v) v)`.
+fn argument_call(function: &RFunctionDefinition) -> Option<RCall> {
+    function
+        .syntax()
+        .ancestors()
+        .skip(1)
+        .find(|node| !RParenthesizedExpression::can_cast(node.kind()))
+        .filter(|node| RArgument::can_cast(node.kind()))?
+        .ancestors()
+        .find_map(RCall::cast)
 }
 
 /// Find the statement of `statements` that contains `position`.

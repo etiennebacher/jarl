@@ -93,6 +93,12 @@ mod tests {
             "for (i in which(cond)) x[-i]",
             "for (i in 1:10) x[-i]",
             "for (i in seq_along(x)) { x[-i]; i <- integer() }",
+            // Apply functions pass the indices to the first parameter one at a time.
+            "sapply(seq_along(x), function(i) x[-i])",
+            "vapply(seq_along(x), \\(i) sum(x[-i]), numeric(1))",
+            "lapply(FUN = function(i) x[-i], X = 1:3)",
+            "purrr::map(seq_len(n), function(i) x[-i])",
+            "map_dbl(which(cond), function(i) { y <- x[-i]; i <- 0; y })",
         ] {
             expect_no_lint(code, "negative_index", None);
         }
@@ -1375,6 +1381,50 @@ mod tests {
           |
         1 | if (length(idx) > 0) lapply(l, function(v) v[-idx], idx <- 0)
           |                                              ---- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        "
+        );
+        // Only the first parameter of an apply function takes the indices.
+        assert_snapshot!(snapshot_lint("lapply(l, function(i) x[-i])"), @"
+        warning: negative_index
+         --> <test>:1:25
+          |
+        1 | lapply(l, function(i) x[-i])
+          |                         -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("sapply(seq_along(x), function(v, i) x[-i])"), @"
+        warning: negative_index
+         --> <test>:1:39
+          |
+        1 | sapply(seq_along(x), function(v, i) x[-i])
+          |                                       -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("Map(function(i) x[-i], seq_along(x))"), @"
+        warning: negative_index
+         --> <test>:1:19
+          |
+        1 | Map(function(i) x[-i], seq_along(x))
+          |                   -- Non-literal negative indices may produce unexpected results when empty or zero.
+          |
+          = help: Handle empty or zero indices explicitly, or use a logical index.
+        Found 1 error.
+        ");
+        assert_snapshot!(
+            snapshot_lint("sapply(seq_along(x), function(i) { i <- i - 1; x[-i] })"),
+            @"
+        warning: negative_index
+         --> <test>:1:50
+          |
+        1 | sapply(seq_along(x), function(i) { i <- i - 1; x[-i] })
+          |                                                  -- Non-literal negative indices may produce unexpected results when empty or zero.
           |
           = help: Handle empty or zero indices explicitly, or use a logical index.
         Found 1 error.
