@@ -3,7 +3,7 @@ use crate::rule_set::Rule;
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
-use super::index_value::{IndexStatus, IndexValue, classify};
+use super::index_value::{IndexStatus, classify};
 use super::reference_status::reference_status;
 use super::syntax::{
     call_name_and_package, has_single_reference_argument, reference, unparenthesized,
@@ -113,11 +113,9 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
                     status => status,
                 }
             }
-            None => match classify(&operand)? {
-                IndexValue::Zero => IndexStatus::Zero,
-                IndexValue::Empty => IndexStatus::Empty,
-                IndexValue::Unknown => IndexStatus::Unknown,
-                IndexValue::Positive | IndexValue::NonZero | IndexValue::Other => continue,
+            None => match classify(&operand)?.status() {
+                IndexStatus::Safe => continue,
+                status => status,
             },
         };
         let (message, suggestion) = match status {

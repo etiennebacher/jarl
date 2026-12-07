@@ -168,6 +168,11 @@ mod tests {
             "idx <- 1; if (flag) x[-idx]",
             "idx <- f(); idx <- 1; x[-idx]",
             "while (running) { idx <- 1; x[-idx]; idx <- integer() }",
+            // These fail or give `NA` rather than silently selecting nothing.
+            "idx <- NULL; x[-idx]",
+            "idx <- c(); x[-idx]",
+            "idx <- NA; x[-idx]",
+            "idx <- 'a'; x[-idx]",
         ] {
             expect_no_lint(code, "negative_index", None);
         }
@@ -1078,26 +1083,6 @@ mod tests {
           = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
-        assert_snapshot!(snapshot_lint("idx <- c(); x[-idx]"), @"
-        warning: negative_index
-         --> <test>:1:15
-          |
-        1 | idx <- c(); x[-idx]
-          |               ---- If this index is empty or zero, negating it drops every element instead of none.
-          |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
-        Found 1 error.
-        ");
-        assert_snapshot!(snapshot_lint("idx <- c(NULL); x[-idx]"), @"
-        warning: negative_index
-         --> <test>:1:19
-          |
-        1 | idx <- c(NULL); x[-idx]
-          |                   ---- If this index is empty or zero, negating it drops every element instead of none.
-          |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
-        Found 1 error.
-        ");
         assert_snapshot!(snapshot_lint("idx <- c(0.5); x[-idx]"), @"
         warning: negative_index
          --> <test>:1:18
@@ -1224,12 +1209,12 @@ mod tests {
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
-        assert_snapshot!(snapshot_lint("idx <- 1; if (flag) { idx <- NULL; x[-idx] }"), @"
+        assert_snapshot!(snapshot_lint("idx <- 1; if (flag) { idx <- f(); x[-idx] }"), @"
         warning: negative_index
-         --> <test>:1:38
+         --> <test>:1:37
           |
-        1 | idx <- 1; if (flag) { idx <- NULL; x[-idx] }
-          |                                      ---- If this index is empty or zero, negating it drops every element instead of none.
+        1 | idx <- 1; if (flag) { idx <- f(); x[-idx] }
+          |                                     ---- If this index is empty or zero, negating it drops every element instead of none.
           |
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
@@ -1237,7 +1222,7 @@ mod tests {
         // Rightward and replacement assignments also modify the index.
         assert_snapshot!(snapshot_lint(
             "if (length(idx) > 0) {
-  NULL -> idx
+  f() -> idx
   x[-idx]
 }"
         ), @"

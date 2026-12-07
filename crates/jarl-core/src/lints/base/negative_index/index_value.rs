@@ -37,6 +37,19 @@ pub(super) enum IndexStatus {
     Unknown,
 }
 
+impl IndexValue {
+    /// Only zero and empty values silently select nothing. Positive values
+    /// remove elements, and other literals fail or give `NA`.
+    pub(super) fn status(self) -> IndexStatus {
+        match self {
+            IndexValue::Zero => IndexStatus::Zero,
+            IndexValue::Empty => IndexStatus::Empty,
+            IndexValue::Unknown => IndexStatus::Unknown,
+            IndexValue::Positive | IndexValue::NonZero | IndexValue::Other => IndexStatus::Safe,
+        }
+    }
+}
+
 /// Classify a negated expression without evaluating any variables.
 pub(super) fn classify(expression: &AnyRExpression) -> anyhow::Result<IndexValue> {
     if let Some(value) = constant_value(expression) {

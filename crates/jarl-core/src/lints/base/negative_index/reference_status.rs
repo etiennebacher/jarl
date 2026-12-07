@@ -2,9 +2,7 @@ use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList, TextSize, WalkEvent};
 use oak_core::syntax_ext::RIdentifierExt;
 
-use super::index_value::{
-    IndexStatus, IndexValue, classify, constant_value, is_positive_index_sequence,
-};
+use super::index_value::{IndexStatus, classify, constant_value, is_positive_index_sequence};
 use super::syntax::{
     Reference, always_exits, call_name_and_package, has_single_reference_argument, is_call_to,
     reference, unparenthesized,
@@ -29,11 +27,9 @@ pub(super) fn reference_status(
     // A length check accepts zero values. Check the assignment first so
     // `idx <- c(0, 0); if (length(idx)) x[-idx]` still warns.
     if let Some(value) = target.assigned_value(&scopes)? {
-        match classify(&value)? {
-            IndexValue::Zero => return Ok(IndexStatus::Zero),
-            IndexValue::Empty => return Ok(IndexStatus::Empty),
-            IndexValue::Positive | IndexValue::NonZero => return Ok(IndexStatus::Safe),
-            IndexValue::Other | IndexValue::Unknown => {}
+        match classify(&value)?.status() {
+            IndexStatus::Unknown => {}
+            status => return Ok(status),
         }
     }
     target.guarded_index(&scopes)
