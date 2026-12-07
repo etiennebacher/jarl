@@ -17,6 +17,8 @@ pub(super) enum IndexStatus {
     Safe,
     /// The variable is zero.
     Zero,
+    /// The variable is empty.
+    Empty,
     /// Nothing is known.
     Unknown,
 }
@@ -38,8 +40,9 @@ pub(super) fn check_reference_index(
     if let Some(value) = target.preceding_assignment(unary)? {
         match classify(&value)? {
             IndexValue::Zero => return Ok(IndexStatus::Zero),
+            IndexValue::Empty => return Ok(IndexStatus::Empty),
             IndexValue::Positive | IndexValue::NonZero => return Ok(IndexStatus::Safe),
-            IndexValue::Empty | IndexValue::Other | IndexValue::Unknown => {}
+            IndexValue::Other | IndexValue::Unknown => {}
         }
     }
     target.guarded_index(unary)
@@ -197,7 +200,7 @@ impl Target<'_> {
     }
 
     /// Look for a guard or an enclosing condition that proves the variable is
-    /// nonempty or zero.
+    /// nonempty, zero, or empty.
     fn guarded_index(&self, unary: &RUnaryExpression) -> anyhow::Result<IndexStatus> {
         let scopes = self.scopes(unary)?;
         let mut result = IndexStatus::Unknown;
@@ -227,7 +230,7 @@ impl Target<'_> {
                 IndexStatus::Unknown
             };
             match status {
-                IndexStatus::Zero => return Ok(IndexStatus::Zero),
+                IndexStatus::Zero | IndexStatus::Empty => return Ok(status),
                 IndexStatus::Safe => result = IndexStatus::Safe,
                 IndexStatus::Unknown => {}
             }
@@ -412,15 +415,18 @@ impl Target<'_> {
         allow_empty: bool,
     ) -> anyhow::Result<IndexStatus> {
         match unparenthesized(condition)? {
-            // A length of zero can't enter the true branch of `if (length(idx))`.
-            AnyRExpression::RCall(call) => {
-                let guarded = truth && (self.is_length(&call)? || self.is_any_guard(&call)?);
-                Ok(if guarded {
+            // Only a length of zero takes the false branch of `if (length(idx))`.
+            AnyRExpression::RCall(call) => Ok(if self.is_length(&call)? {
+                if truth {
                     IndexStatus::Safe
                 } else {
-                    IndexStatus::Unknown
-                })
-            }
+                    IndexStatus::Empty
+                }
+            } else if truth && self.is_any_guard(&call)? {
+                IndexStatus::Safe
+            } else {
+                IndexStatus::Unknown
+            }),
             AnyRExpression::RUnaryExpression(unary)
                 if unary.operator()?.kind() == RSyntaxKind::BANG =>
             {
@@ -463,7 +469,7 @@ impl Target<'_> {
 
     /// Recognize comparisons of the variable or its length with a number. A
     /// direct comparison can prove the variable is zero or rule out zero. A
-    /// length comparison only tells whether the variable can be empty.
+    /// length comparison tells whether the variable is or can be empty.
     fn comparison_status(
         &self,
         binary: &RBinaryExpression,
@@ -473,24 +479,34 @@ impl Target<'_> {
         let left = unparenthesized(binary.left()?)?;
         let right = unparenthesized(binary.right()?)?;
         let operator = binary.operator()?.kind();
-        // Keep the operand order: `length(idx) > 1` becomes `0 > 1`, while
+        let (expression, number, number_on_left) = if let Some(number) = constant_value(&right) {
+            (left, number, false)
+        } else if let Some(number) = constant_value(&left) {
+            (right, number, true)
+        } else {
+            return Ok(IndexStatus::Unknown);
+        };
+        // The result of the comparison when the other side is `value`. Keep
+        // the operand order: `length(idx) > 1` becomes `0 > 1`, while
         // `1 < length(idx)` becomes `1 < 0`.
-        let (expression, number, left_at_zero, right_at_zero) =
-            if let Some(number) = constant_value(&right) {
-                (left, number, 0.0, number)
-            } else if let Some(number) = constant_value(&left) {
-                (right, number, number, 0.0)
+        let result_at = |value: f64| {
+            let (left, right) = if number_on_left {
+                (number, value)
             } else {
-                return Ok(IndexStatus::Unknown);
+                (value, number)
             };
-        let zero_result = match operator {
-            RSyntaxKind::EQUAL2 => left_at_zero == right_at_zero,
-            RSyntaxKind::NOT_EQUAL => left_at_zero != right_at_zero,
-            RSyntaxKind::LESS_THAN => left_at_zero < right_at_zero,
-            RSyntaxKind::LESS_THAN_OR_EQUAL_TO => left_at_zero <= right_at_zero,
-            RSyntaxKind::GREATER_THAN => left_at_zero > right_at_zero,
-            RSyntaxKind::GREATER_THAN_OR_EQUAL_TO => left_at_zero >= right_at_zero,
-            _ => return Ok(IndexStatus::Unknown),
+            match operator {
+                RSyntaxKind::EQUAL2 => Some(left == right),
+                RSyntaxKind::NOT_EQUAL => Some(left != right),
+                RSyntaxKind::LESS_THAN => Some(left < right),
+                RSyntaxKind::LESS_THAN_OR_EQUAL_TO => Some(left <= right),
+                RSyntaxKind::GREATER_THAN => Some(left > right),
+                RSyntaxKind::GREATER_THAN_OR_EQUAL_TO => Some(left >= right),
+                _ => None,
+            }
+        };
+        let Some(zero_result) = result_at(0.0) else {
+            return Ok(IndexStatus::Unknown);
         };
         match expression {
             // A direct vector comparison can pass `stopifnot()` with an empty
@@ -513,8 +529,16 @@ impl Target<'_> {
                     IndexStatus::Safe
                 })
             }
-            AnyRExpression::RCall(call) if zero_result != truth && self.is_length(&call)? => {
-                Ok(IndexStatus::Safe)
+            AnyRExpression::RCall(call) if self.is_length(&call)? => {
+                // A length outside zero, one, and two can't decide alone:
+                // `length(idx) != 1` is also true for a length of two.
+                Ok(if zero_result != truth {
+                    IndexStatus::Safe
+                } else if result_at(1.0) != Some(truth) && result_at(2.0) != Some(truth) {
+                    IndexStatus::Empty
+                } else {
+                    IndexStatus::Unknown
+                })
             }
             _ => Ok(IndexStatus::Unknown),
         }

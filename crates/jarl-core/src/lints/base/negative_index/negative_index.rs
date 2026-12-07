@@ -97,34 +97,37 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
             continue;
         }
 
-        let zero_index = match reference(&operand) {
+        let status = match reference(&operand) {
             Some(reference) => {
                 let is_group_size = position == 0 && index_count <= 2 && reference.text == ".N";
                 let variables = VariableIndex::for_node(ast.syntax());
                 match check_reference_index(&unary, reference, &variables)? {
                     IndexStatus::Safe => continue,
-                    IndexStatus::Zero => true,
                     // Exempt `.N` only after checking for an explicit zero assignment.
                     IndexStatus::Unknown if is_group_size => continue,
-                    IndexStatus::Unknown => false,
+                    status => status,
                 }
             }
             None => match classify(&operand)? {
-                IndexValue::Zero => true,
-                IndexValue::Empty | IndexValue::Unknown => false,
+                IndexValue::Zero => IndexStatus::Zero,
+                IndexValue::Empty => IndexStatus::Empty,
+                IndexValue::Unknown => IndexStatus::Unknown,
                 IndexValue::Positive | IndexValue::NonZero | IndexValue::Other => continue,
             },
         };
-        let (message, suggestion) = if zero_index {
-            (
+        let (message, suggestion) = match status {
+            IndexStatus::Zero => (
                 "This index is zero, so negating it drops every element instead of none.",
                 "Use a logical index, or handle a zero index explicitly.",
-            )
-        } else {
-            (
+            ),
+            IndexStatus::Empty => (
+                "This index is empty, so negating it drops every element instead of none.",
+                "Use a logical index, or handle an empty index explicitly.",
+            ),
+            _ => (
                 "If this index is empty or zero, negating it drops every element instead of none.",
                 "Use a logical index, or check that the index is nonempty and nonzero first.",
-            )
+            ),
         };
         diagnostics.push(Diagnostic::new(
             ViolationData::new(

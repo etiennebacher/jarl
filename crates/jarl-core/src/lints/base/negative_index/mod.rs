@@ -832,9 +832,9 @@ mod tests {
          --> <test>:1:26
           |
         1 | length(idx) > 0 || any(x[-idx])
-          |                          ---- If this index is empty or zero, negating it drops every element instead of none.
+          |                          ---- This index is empty, so negating it drops every element instead of none.
           |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+          = help: Use a logical index, or handle an empty index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("length(idx) > 0 && { idx <- g(); any(x[-idx]) }"), @"
@@ -998,9 +998,9 @@ mod tests {
          --> <test>:1:30
           |
         1 | if (length(idx)) NULL else x[-idx]
-          |                              ---- If this index is empty or zero, negating it drops every element instead of none.
+          |                              ---- This index is empty, so negating it drops every element instead of none.
           |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+          = help: Use a logical index, or handle an empty index explicitly.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("while (length(idx) > length(x[-idx])) {}"), @"
@@ -1764,6 +1764,81 @@ x[-idx]"
           |                 -------- This index is zero, so negating it drops every element instead of none.
           |
           = help: Use a logical index, or handle a zero index explicitly.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_lint_negative_index_empty() {
+        assert_snapshot!(snapshot_lint("x[-integer()]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-integer()]
+          |   ---------- This index is empty, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle an empty index explicitly.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x[-c(numeric(0), NULL)]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-c(numeric(0), NULL)]
+          |   -------------------- This index is empty, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle an empty index explicitly.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("idx <- integer(0); x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:22
+          |
+        1 | idx <- integer(0); x[-idx]
+          |                      ---- This index is empty, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle an empty index explicitly.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (length(idx) > 0) x else x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:31
+          |
+        1 | if (length(idx) > 0) x else x[-idx]
+          |                               ---- This index is empty, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle an empty index explicitly.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (!length(idx)) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:21
+          |
+        1 | if (!length(idx)) x[-idx]
+          |                     ---- This index is empty, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle an empty index explicitly.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (length(idx) == 0 && flag) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:33
+          |
+        1 | if (length(idx) == 0 && flag) x[-idx]
+          |                                 ---- This index is empty, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle an empty index explicitly.
+        Found 1 error.
+        ");
+        // A length other than one can still be two.
+        assert_snapshot!(snapshot_lint("if (length(idx) != 1) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:25
+          |
+        1 | if (length(idx) != 1) x[-idx]
+          |                         ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
     }
