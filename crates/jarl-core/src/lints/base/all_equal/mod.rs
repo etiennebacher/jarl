@@ -58,10 +58,10 @@ mod tests {
         ");
         assert_snapshot!(snapshot_lint("!all.equal(a, b)"), @"
         warning: all_equal
-         --> <test>:1:1
+         --> <test>:1:2
           |
         1 | !all.equal(a, b)
-          | ---------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |  --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
           |
           = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
         Found 1 error.
@@ -189,6 +189,16 @@ mod tests {
         NEW:
         ====
         if (isTRUE(all.equal(a, b))) message('equal') # trailing comment
+        ");
+        assert_snapshot!(snapshot_fix("!# keep me\nall.equal(a, b)"), @"
+        OLD:
+        ====
+        !# keep me
+        all.equal(a, b)
+        NEW:
+        ====
+        !# keep me
+        isTRUE(all.equal(a, b))
         ");
         // No fix when the replaced code contains a comment.
         assert_snapshot!(snapshot_fix("if (all.equal(a,\n# a comment\n b)) message('equal')"), @"

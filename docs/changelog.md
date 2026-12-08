@@ -43,6 +43,8 @@
 
 ### Bug fixes
 
+* `all_equal` fixes no longer remove comments placed after `!` (@Yousa-Mirage).
+
 * `undesirable_operator` no longer reports `:::` when it accesses the package
   the file belongs to, e.g. `mypkg:::fun()` in the tests of `mypkg` (#819).
 

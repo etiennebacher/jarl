@@ -89,16 +89,9 @@ pub fn all_equal(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
     }
 
     let msg = "If `all.equal()` is false, it will return a string and not `FALSE`.".to_string();
-    let mut range = ast.syntax().text_trimmed_range();
-
-    let fix_content = if ast.parent_is_bang_unary() {
-        if let Some(prev) = ast.syntax().prev_sibling_or_token() {
-            range = TextRange::new(prev.text_trimmed_range().start(), range.end())
-        }
-        format!("!isTRUE({})", ast.to_trimmed_text())
-    } else {
-        format!("isTRUE({})", ast.to_trimmed_text())
-    };
+    // Replace only the call: a comment after `!` stays in place.
+    let range = ast.syntax().text_trimmed_range();
+    let fix_content = format!("isTRUE({})", ast.to_trimmed_text());
 
     let diagnostic = Diagnostic::new(
         ViolationData::new(

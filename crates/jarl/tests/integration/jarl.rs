@@ -691,10 +691,10 @@ fn test_safe_and_unsafe_lints() -> anyhow::Result<()> {
       = help: Use `anyNA(...)` instead.
 
     warning: all_equal
-     --> test2.R:1:1
+     --> test2.R:1:2
       |
     1 | !all.equal(x, y)
-      | ---------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+      |  --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
       |
       = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
 

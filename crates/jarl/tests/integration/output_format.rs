@@ -809,21 +809,21 @@ fn test_output_json_fix_safety() -> anyhow::Result<()> {
           },
           "filename": "unsafe.R",
           "range": [
-            0,
+            1,
             16
           ],
           "location": {
             "row": 1,
-            "column": 0
+            "column": 1
           },
           "fix": {
             "edits": [
               {
                 "range": [
-                  0,
+                  1,
                   16
                 ],
-                "content": "!isTRUE(all.equal(x, y))"
+                "content": "isTRUE(all.equal(x, y))"
               }
             ],
             "to_skip": false,
