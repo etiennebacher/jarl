@@ -45,18 +45,29 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
     if !is_reported_pipe {
         return Ok(None);
     }
-    let right = right?;
-    // Report only a call with no arguments, such as `x |> sum()`.
-    let AnyRExpression::RCall(call) = &right else {
-        return Ok(None);
+
+    // Report a call with no arguments, such as `x |> sum()`, or a function
+    // name after a magrittr pipe, such as `x %>% sum`, which magrittr calls as
+    // `sum(x)`.
+    let function = match right? {
+        // A call with no arguments, such as `x |> sum()`.
+        AnyRExpression::RCall(call) => {
+            if !call.arguments()?.items().is_empty() {
+                return Ok(None);
+            }
+            // The function itself must not hold another call, as in `f()()`.
+            let function = call.function()?;
+            if contains_call_or_pipe(function.syntax()) {
+                return Ok(None);
+            }
+            function
+        }
+        // A function name after a magrittr pipe, such as `x %>% sum`.
+        AnyRExpression::RIdentifier(name) if operator.kind() == RSyntaxKind::SPECIAL => {
+            AnyRExpression::RIdentifier(name)
+        }
+        _ => return Ok(None),
     };
-    if !call.arguments()?.items().is_empty() {
-        return Ok(None);
-    }
-    // The function itself must not hold another call, as in `f()()`.
-    if contains_call_or_pipe(call.function()?.syntax()) {
-        return Ok(None);
-    }
 
     // In a chain such as `x |> f() |> g()`, the inner pipe is the left side of
     // the outer one. Check only the outer pipe, which has more than one step.
@@ -75,7 +86,7 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
     // Only fix `|>` and `%>%`.
     let fixable_pipe = operator.kind() == RSyntaxKind::PIPE
         || (operator.kind() == RSyntaxKind::SPECIAL && operator.text_trimmed() == "%>%");
-    let replacement = pipe_replacement(ast, left, call, fixable_pipe)?;
+    let replacement = pipe_replacement(ast, left, &function, fixable_pipe)?;
 
     let fix = match &replacement {
         Some(replacement) => Fix::new(range, replacement.clone(), false),
@@ -99,7 +110,7 @@ pub fn one_call_pipe(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnosti
 fn pipe_replacement(
     ast: &RBinaryExpression,
     left: AnyRExpression,
-    call: &RCall,
+    function: &AnyRExpression,
     fixable_pipe: bool,
 ) -> anyhow::Result<Option<String>> {
     // Don't suggest a fix that either changes special-pipe semantics or
@@ -108,7 +119,7 @@ fn pipe_replacement(
         return Ok(None);
     }
 
-    let has_placeholder = call
+    let has_placeholder = function
         .syntax()
         .descendants()
         .filter_map(RIdentifier::cast)
@@ -123,7 +134,7 @@ fn pipe_replacement(
         return Ok(None);
     }
 
-    let function_text = call.function()?.syntax().text_trimmed();
+    let function_text = function.syntax().text_trimmed();
     let argument = argument_text(left)?;
     let replacement = format!("{function_text}({argument})");
     Ok(Some(replacement))

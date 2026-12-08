@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/one_call_pipe/mod.rs
-expression: "get_fixed_text(vec![\"x |> sum()\", \"1:10 %>% sum()\", \"(x + 1) |> abs()\",\n\"(y ~ x) |> lm()\", \"(a = 1) |> f()\", \"x |> # preserve comment\n  f()\",\n\"x %!>% sum()\", \"x %>% .()\",], \"one_call_pipe\", None,)"
+expression: "get_fixed_text(vec![\"x |> sum()\", \"1:10 %>% sum()\", \"(x + 1) |> abs()\",\n\"(y ~ x) |> lm()\", \"(a = 1) |> f()\", \"x |> # preserve comment\n  f()\",\n\"x %!>% sum()\", \"x %>% .()\", \"x %>% sum\", \"x %>% `my fun`\",\n\"(x + 1) %>% identity\", \"(a = 1) %>% f\", \"x %>% # preserve comment\n  f\",\n\"x %!>% sum\", \"x %>% .\",], \"one_call_pipe\", None,)"
 ---
 OLD:
 ====
@@ -59,3 +59,54 @@ x %>% .()
 NEW:
 ====
 x %>% .()
+
+OLD:
+====
+x %>% sum
+NEW:
+====
+sum(x)
+
+OLD:
+====
+x %>% `my fun`
+NEW:
+====
+`my fun`(x)
+
+OLD:
+====
+(x + 1) %>% identity
+NEW:
+====
+identity(x + 1)
+
+OLD:
+====
+(a = 1) %>% f
+NEW:
+====
+f((a = 1))
+
+OLD:
+====
+x %>% # preserve comment
+  f
+NEW:
+====
+x %>% # preserve comment
+  f
+
+OLD:
+====
+x %!>% sum
+NEW:
+====
+x %!>% sum
+
+OLD:
+====
+x %>% .
+NEW:
+====
+x %>% .

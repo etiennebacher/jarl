@@ -31,6 +31,8 @@ mod tests {
             "x %>% f() %$% col",
             "x %>% {.} %>% f()",
             "x %>% sum %>% f()",
+            "x %>% sum %>% mean",
+            "f(x) %>% sum %>% mean",
             "x |> f() |> _$a",
             "x %>% f()()",
             "x |> (\\(y) sum(y))()",
@@ -62,14 +64,16 @@ mod tests {
             "x %other% sum()",
             "sum(x)",
             "x |> y",
-            "x %>% y",
             "x |> 1",
             "x %>% { sum(.) + mean(.) }",
             "x %>% { sum(.) }",
             "x %>% (function(y) sum(y))",
             "x |> f",
-            "x %>% identity",
+            // `x %>% pkg::f` fails: magrittr calls `::` with `x` as its first argument.
+            "x %>% base::sum",
+            "x %>% pkg:::f",
             "f(x) %>% sum",
+            "(x + f(y)) %>% sum",
             "x %>% sum() %>% .[1]",
             "x %>% sum() %>% .$a",
             "DT[x > 5, sum(y)] %>% .[, .SD[1], by = key1]",
@@ -137,6 +141,47 @@ mod tests {
         Found 1 error.
         "
         );
+        // magrittr calls a function name as `sum(x)`.
+        assert_snapshot!(snapshot_lint("x %>% sum"), @"
+        warning: one_call_pipe
+         --> <test>:1:1
+          |
+        1 | x %>% sum
+          | --------- Avoid using a pipe for an expression with only one function call.
+          |
+          = help: Replace with `sum(x)`.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("(x + 1) %>% identity"), @"
+        warning: one_call_pipe
+         --> <test>:1:1
+          |
+        1 | (x + 1) %>% identity
+          | -------------------- Avoid using a pipe for an expression with only one function call.
+          |
+          = help: Replace with `identity(x + 1)`.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x %!>% sum"), @"
+        warning: one_call_pipe
+         --> <test>:1:1
+          |
+        1 | x %!>% sum
+          | ---------- Avoid using a pipe for an expression with only one function call.
+          |
+          = help: Use a regular function call instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x %>% ."), @"
+        warning: one_call_pipe
+         --> <test>:1:1
+          |
+        1 | x %>% .
+          | ------- Avoid using a pipe for an expression with only one function call.
+          |
+          = help: Use a regular function call instead.
+        Found 1 error.
+        ");
         // A pipe inside a call argument or a function is checked on its own.
         assert_snapshot!(snapshot_lint("xs |> lapply(\\(x) x |> sum())"), @r"
         warning: one_call_pipe
@@ -175,6 +220,14 @@ mod tests {
   f()",
                     "x %!>% sum()",
                     "x %>% .()",
+                    "x %>% sum",
+                    "x %>% `my fun`",
+                    "(x + 1) %>% identity",
+                    "(a = 1) %>% f",
+                    "x %>% # preserve comment
+  f",
+                    "x %!>% sum",
+                    "x %>% .",
                 ],
                 "one_call_pipe",
                 None,
