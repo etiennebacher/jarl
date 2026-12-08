@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/all_equal/mod.rs
-expression: "get_unsafe_fixed_text(vec![\"if (all.equal(a, b, tolerance = 1e-3)) message('equal')\",\n\"if (all.equal(a, b)) message('equal')\", \"!all.equal(a, b)\",\n\"while (all.equal(a, b)) message('equal')\", \"isFALSE(all.equal(a, b))\",\n\"if ((all.equal(a, b)) && x) 1\", \"if (a |> all.equal(b)) 1\",\n\"all.equal(a, b) |>\\n  isFALSE()\", \"a |> all.equal(b) |> isFALSE()\",\n\"base::isFALSE(base::all.equal(a, b))\", \"isFALSE(all.equal(\\n  a,\\n  b\\n))\",\n\"all.equal(a, b) |> isFALSE() |> as.integer()\",\n\"isFALSE(all.equal(a, b)) + 1\", \"x <- isFALSE(all.equal(a, b)) && y\",],\n\"all_equal\", None,)"
+expression: "get_unsafe_fixed_text(vec![\"if (all.equal(a, b, tolerance = 1e-3)) message('equal')\",\n\"if (all.equal(a, b)) message('equal')\", \"!all.equal(a, b)\",\n\"while (all.equal(a, b)) message('equal')\", \"isFALSE(all.equal(a, b))\",\n\"if ((all.equal(a, b)) && x) 1\", \"if (a |> all.equal(b)) 1\",\n\"all.equal(a, b) |>\\n  isFALSE()\", \"a |> all.equal(b) |> isFALSE()\",\n\"base::isFALSE(base::all.equal(a, b))\", \"isFALSE(all.equal(\\n  a,\\n  b\\n))\",\n\"all.equal(a, b) |> isFALSE() |> as.integer()\",\n\"isFALSE(all.equal(a, b)) + 1\", \"x <- isFALSE(all.equal(a, b)) && y\",\n\"a + isFALSE(all.equal(x, y)) + b\", \"y == isFALSE(all.equal(a, b))\",\n\"isFALSE(all.equal(a, b)) -> y\",], \"all_equal\", None,)"
 ---
 OLD:
 ====
@@ -106,3 +106,24 @@ x <- isFALSE(all.equal(a, b)) && y
 NEW:
 ====
 x <- !isTRUE(all.equal(a, b)) && y
+
+OLD:
+====
+a + isFALSE(all.equal(x, y)) + b
+NEW:
+====
+a + (!isTRUE(all.equal(x, y))) + b
+
+OLD:
+====
+y == isFALSE(all.equal(a, b))
+NEW:
+====
+y == (!isTRUE(all.equal(a, b)))
+
+OLD:
+====
+isFALSE(all.equal(a, b)) -> y
+NEW:
+====
+!isTRUE(all.equal(a, b)) -> y

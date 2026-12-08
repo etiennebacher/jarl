@@ -18,7 +18,6 @@ mod tests {
             "if (isTRUE(all.equal(a, b))) message('equal')",
             "if (!isTRUE(all.equal(a, b))) message('different')",
             "if (A) all.equal(x, y)",
-            // Incomplete pipe chains should not trigger
             "all.equal(a, b) |> isTRUE()",
             "all.equal(a, b) |> mean() |> isTRUE()",
             "x |> isFALSE()",
@@ -26,9 +25,7 @@ mod tests {
             "x <- all.equal(a, b) |> isTRUE()",
             // `stopifnot()` reports the differences found by `all.equal()`.
             "stopifnot(all.equal(a, b))",
-            // `!!` is usually rlang injection.
             "!!all.equal(a, b)",
-            // Only `base` functions.
             "if (pkg::all.equal(a, b)) 1",
             "pkg::isFALSE(all.equal(a, b))",
         ] {
@@ -246,6 +243,9 @@ mod tests {
                     "all.equal(a, b) |> isFALSE() |> as.integer()",
                     "isFALSE(all.equal(a, b)) + 1",
                     "x <- isFALSE(all.equal(a, b)) && y",
+                    "a + isFALSE(all.equal(x, y)) + b",
+                    "y == isFALSE(all.equal(a, b))",
+                    "isFALSE(all.equal(a, b)) -> y",
                 ],
                 "all_equal",
                 None,
