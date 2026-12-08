@@ -27,10 +27,17 @@ mod tests {
             "if (is.null(x)) y else {}",
             "if (is.null(s <- foo())) y else x",
             "if (!is.null(s <- foo())) x else y",
+            "if (is.null(foo() -> s)) y else x",
+            "if (is.null(s <- foo())) y else foo()",
             "if (is.null(x, y)) y else x",
             "if (is.null()) y else x",
             "if (pkg::is.null(x)) y else x",
             "if (!!is.null(x)) x else y",
+            "if (!!is.null(x)) y else x",
+            "if (!!(is.null(x))) y else x",
+            "if (!(!is.null(x))) y else x",
+            "if ((!!is.null(x))) y else x",
+            "if (!!!is.null(x)) x else y",
             "if (-is.null(x)) y else x",
             "if (isTRUE(x)) y else x",
         ] {
@@ -143,6 +150,16 @@ mod tests {
           = help: Use `x %||% y` instead.
         Found 1 error.
         ");
+        assert_snapshot!(snapshot_lint("if (is.null(foo(x) -> s)) y else s"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(foo(x) -> s)) y else s
+          | ---------------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
         assert_snapshot!(snapshot_lint("if (is.null(x)) NULL else x"), @"
         warning: coalesce
          --> <test>:1:1
@@ -246,12 +263,15 @@ mod tests {
                     "if (base::is.null(x)) y else x",
                     "if (is.null(s <- foo(x))) y else s",
                     "if (!is.null(foo(x) -> s)) s else y",
+                    "if (is.null(s <<- foo(x))) y else s",
+                    "if (is.null(foo(x) ->> s)) y else s",
                     // `x %||% NULL` is `x`.
                     "if (is.null(x)) NULL else x",
                     "if (!is.null(x)) x else { NULL }",
                     "if (is.null(x)) {} else x",
                     "if (!is.null(x)) x else {\n}",
                     "if (is.null(s <- foo(x))) NULL else s",
+                    "if (!is.null(foo(x) -> s)) s else NULL",
                     "z <- if (is.null(a + b)) NULL else a + b",
                     "z - if (is.null(a + b)) NULL else a + b",
                     // `%||%` binds more tightly than most operators.
