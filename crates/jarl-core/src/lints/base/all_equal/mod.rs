@@ -32,6 +32,9 @@ mod tests {
             "stopifnot(all.equal(a, b))",
             // `!!` is usually rlang injection.
             "!!all.equal(a, b)",
+            // Only `base` functions.
+            "if (pkg::all.equal(a, b)) 1",
+            "pkg::isFALSE(all.equal(a, b))",
         ] {
             expect_no_lint(code, "all_equal", None);
         }
@@ -186,6 +189,109 @@ mod tests {
           |
           = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
         Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_lint_all_equal_is_false() {
+        assert_snapshot!(snapshot_lint("isFALSE(x = all.equal(a, b))"), @"
+        warning: all_equal
+         --> <test>:1:1
+          |
+        1 | isFALSE(x = all.equal(a, b))
+          | ---------------------------- `isFALSE(all.equal())` always returns `FALSE`
+          |
+          = help: Use `!isTRUE()` to check for differences instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("isFALSE((all.equal(a, b)))"), @"
+        warning: all_equal
+         --> <test>:1:1
+          |
+        1 | isFALSE((all.equal(a, b)))
+          | -------------------------- `isFALSE(all.equal())` always returns `FALSE`
+          |
+          = help: Use `!isTRUE()` to check for differences instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("a |> all.equal(b) |> isFALSE()"), @"
+        warning: all_equal
+         --> <test>:1:1
+          |
+        1 | a |> all.equal(b) |> isFALSE()
+          | ------------------------------ `isFALSE(all.equal())` always returns `FALSE`
+          |
+          = help: Use `!isTRUE()` to check for differences instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("base::isFALSE(base::all.equal(a, b))"), @"
+        warning: all_equal
+         --> <test>:1:1
+          |
+        1 | base::isFALSE(base::all.equal(a, b))
+          | ------------------------------------ `isFALSE(all.equal())` always returns `FALSE`
+          |
+          = help: Use `!isTRUE()` to check for differences instead.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_fix_all_equal_is_false() {
+        assert_snapshot!(snapshot_fix("a |> all.equal(b) |> isFALSE()"), @"
+        OLD:
+        ====
+        a |> all.equal(b) |> isFALSE()
+        NEW:
+        ====
+        !isTRUE(a |> all.equal(b))
+        ");
+        assert_snapshot!(snapshot_fix("base::isFALSE(base::all.equal(a, b))"), @"
+        OLD:
+        ====
+        base::isFALSE(base::all.equal(a, b))
+        NEW:
+        ====
+        !isTRUE(base::all.equal(a, b))
+        ");
+        assert_snapshot!(snapshot_fix("isFALSE(all.equal(\n  a,\n  b\n))"), @"
+        OLD:
+        ====
+        isFALSE(all.equal(
+          a,
+          b
+        ))
+        NEW:
+        ====
+        !isTRUE(all.equal(
+          a,
+          b
+        ))
+        ");
+        // `!` binds more loosely than `|>`, so keep the negation in parentheses.
+        assert_snapshot!(snapshot_fix("all.equal(a, b) |> isFALSE() |> as.integer()"), @"
+        OLD:
+        ====
+        all.equal(a, b) |> isFALSE() |> as.integer()
+        NEW:
+        ====
+        (!isTRUE(all.equal(a, b))) |> as.integer()
+        ");
+        assert_snapshot!(snapshot_fix("isFALSE(all.equal(a, b)) + 1"), @"
+        OLD:
+        ====
+        isFALSE(all.equal(a, b)) + 1
+        NEW:
+        ====
+        (!isTRUE(all.equal(a, b))) + 1
+        ");
+        assert_snapshot!(snapshot_fix("x <- isFALSE(all.equal(a, b)) && y"), @"
+        OLD:
+        ====
+        x <- isFALSE(all.equal(a, b)) && y
+        NEW:
+        ====
+        x <- !isTRUE(all.equal(a, b)) && y
         ");
     }
 
