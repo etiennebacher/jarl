@@ -18,7 +18,7 @@ use biome_rowan::{AstNode, AstSeparatedList};
 /// ## Why is this bad?
 ///
 /// `x %||% y` returns `y` if `x` is `NULL`, and `x` otherwise. It is shorter
-/// than the `if` statement and doesn't repeat `x`.
+/// and clearer than the `if` statement and doesn't repeat `x`.
 ///
 /// This rule is only enabled if the project uses R >= 4.4.0, since `%||%` was
 /// introduced in this version.
@@ -28,8 +28,8 @@ use biome_rowan::{AstNode, AstSeparatedList};
 /// - The default value has several expressions, as in
 ///   `if (is.null(x)) { y <- 1; y } else x`.
 /// - `x` contains a function call, as in `if (is.null(f())) y else f()`.
-///   The `if` statement calls `f()` twice but `%||%` calls it once, which
-///   changes the behavior of calls with side effects.
+///   The `if` statement calls `f()` twice but `%||%` calls it once, which may
+///   change the behavior of calls with side effects.
 ///
 /// ## Example
 ///
@@ -77,7 +77,14 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
     };
 
     // In `if (is.null(s <- f())) y else s`, the value branch returns `s`.
-    let assigned = assignment_target(&tested)?;
+    let assigned = match &tested {
+        AnyRExpression::RBinaryExpression(binary) => match binary.operator()?.kind() {
+            RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN => Some(binary.left()?),
+            RSyntaxKind::ASSIGN_RIGHT | RSyntaxKind::SUPER_ASSIGN_RIGHT => Some(binary.right()?),
+            _ => None,
+        },
+        _ => None,
+    };
     if value.to_trimmed_string() != assigned.as_ref().unwrap_or(&tested).to_trimmed_string() {
         return Ok(None);
     }
@@ -99,7 +106,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         (format!("`{pattern}` always returns `x`."), "x")
     } else {
         (
-            format!("`{pattern}` can be written with `%||%`."),
+            format!("`{pattern}` can be simplified with `%||%`."),
             "x %||% y",
         )
     };
@@ -115,16 +122,29 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         help.push_str(" There is no automatic fix because the `if` statement evaluates `x` twice.");
         None
     } else if null_default {
-        // Keep parentheses around an assignment so the value is still printed.
-        let wrap = assigned.is_some() || (needs_parentheses(&tested) && is_operand(ast.syntax()));
-        Some(parenthesize_if(wrap, tested.to_trimmed_string()))
+        // Keep parentheses around an assignment so the value is still printed,
+        // and around `x` when the `if` statement is an operand of an operator
+        // other than an assignment.
+        let is_operand = parent_operator(ast.syntax()).is_some_and(|(kind, _)| {
+            !matches!(
+                kind,
+                RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
+            )
+        });
+        let wrap = assigned.is_some() || (needs_parentheses(&tested) && is_operand);
+        let text = tested.to_trimmed_string();
+        Some(if wrap { format!("({text})") } else { text })
     } else {
         default.map(|default| {
-            let default_text = parenthesize_if(
-                needs_parentheses(&default),
-                dedented_default(ast.syntax(), &default),
-            );
-            let fix = format!("{} %||% {default_text}", operand(&tested));
+            let mut tested_text = tested.to_trimmed_string();
+            if needs_parentheses(&tested) {
+                tested_text = format!("({tested_text})");
+            }
+            let mut default_text = dedented_default(ast.syntax(), &default);
+            if needs_parentheses(&default) {
+                default_text = format!("({default_text})");
+            }
+            let fix = format!("{tested_text} %||% {default_text}");
             // Add parentheses when the `if` statement is an operand of an
             // operator that binds at least as tightly as `%||%`: unary
             // operators, `^`, `:`, `%%` operators, and `|>`.
@@ -138,7 +158,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
                             | RSyntaxKind::PIPE
                     )
             });
-            parenthesize_if(wrap, fix)
+            if wrap { format!("({fix})") } else { fix }
         })
     };
 
@@ -154,13 +174,22 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
 /// Return the argument of `is.null()` in `is.null(x)` or `!is.null(x)`,
 /// possibly in parentheses, and whether it is negated.
 fn is_null_test(condition: &AnyRExpression) -> anyhow::Result<Option<(AnyRExpression, bool)>> {
-    let mut condition = skip_parentheses(condition.clone())?;
+    // Skip parentheses and at most one `!`, as in `(!(is.null(x)))`.
+    let mut condition = condition.clone();
     let mut negated = false;
-    if let AnyRExpression::RUnaryExpression(unary) = &condition
-        && unary.operator()?.kind() == RSyntaxKind::BANG
-    {
-        condition = skip_parentheses(unary.argument()?)?;
-        negated = true;
+    loop {
+        match condition {
+            AnyRExpression::RParenthesizedExpression(parenthesized) => {
+                condition = parenthesized.body()?;
+            }
+            AnyRExpression::RUnaryExpression(unary)
+                if !negated && unary.operator()?.kind() == RSyntaxKind::BANG =>
+            {
+                condition = unary.argument()?;
+                negated = true;
+            }
+            _ => break,
+        }
     }
 
     let AnyRExpression::RCall(call) = condition else {
@@ -180,13 +209,6 @@ fn is_null_test(condition: &AnyRExpression) -> anyhow::Result<Option<(AnyRExpres
     Ok(argument.value().map(|value| (value, negated)))
 }
 
-fn skip_parentheses(mut expr: AnyRExpression) -> anyhow::Result<AnyRExpression> {
-    while let AnyRExpression::RParenthesizedExpression(parenthesized) = expr {
-        expr = parenthesized.body()?;
-    }
-    Ok(expr)
-}
-
 /// Return the expression of a branch: the branch itself, or the only
 /// expression in braces. Return `None` for braces with several expressions.
 fn single_expression(branch: &AnyRExpression) -> Option<AnyRExpression> {
@@ -199,31 +221,37 @@ fn single_expression(branch: &AnyRExpression) -> Option<AnyRExpression> {
     }
 }
 
-/// Return the variable assigned in `s <- f()` or `f() -> s`.
-fn assignment_target(expr: &AnyRExpression) -> anyhow::Result<Option<AnyRExpression>> {
-    let AnyRExpression::RBinaryExpression(binary) = expr else {
-        return Ok(None);
-    };
-    Ok(match binary.operator()?.kind() {
-        RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN => Some(binary.left()?),
-        RSyntaxKind::ASSIGN_RIGHT | RSyntaxKind::SUPER_ASSIGN_RIGHT => Some(binary.right()?),
-        _ => None,
-    })
-}
-
 /// Return the text of `default` for the fix. A default on its own lines, as
 /// in `if (is.null(x)) {\n  f(\n    y\n  )\n} else x`, is indented more than
 /// the `if` statement, so remove this extra indentation from its lines.
 fn dedented_default(if_statement: &RSyntaxNode, default: &AnyRExpression) -> String {
     let text = default.to_trimmed_string();
-    if contains_multiline_string(default) {
+
+    // A string over several lines would change if its lines were dedented.
+    let has_multiline_string = default
+        .syntax()
+        .descendants()
+        .any(|node| RStringValue::can_cast(node.kind()) && node.text_trimmed().contains_char('\n'));
+    let Some(root) = if_statement.ancestors().last() else {
+        return text;
+    };
+    if has_multiline_string {
         return text;
     }
-    let (Some(default_prefix), Some(if_prefix)) =
-        (line_prefix(default.syntax()), line_prefix(if_statement))
+
+    // Find the text between the start of the line and the `if` statement, and
+    // between the start of the line and the default.
+    let source = root.to_string();
+    let if_start = usize::from(if_statement.text_trimmed_range().start());
+    let default_start = usize::from(default.syntax().text_trimmed_range().start());
+    let (Some(before_if), Some(before_default)) =
+        (source.get(..if_start), source.get(..default_start))
     else {
         return text;
     };
+    let if_prefix = &before_if[before_if.rfind('\n').map_or(0, |newline| newline + 1)..];
+    let default_prefix =
+        &before_default[before_default.rfind('\n').map_or(0, |newline| newline + 1)..];
 
     // Only dedent a default that starts its line, and remove the indentation
     // it has in addition to the line of the `if` statement.
@@ -249,33 +277,6 @@ fn dedented_default(if_statement: &RSyntaxNode, default: &AnyRExpression) -> Str
         dedented.push_str(line);
     }
     dedented
-}
-
-/// Return the text between the start of the line and `node`.
-fn line_prefix(node: &RSyntaxNode) -> Option<String> {
-    let source = node.ancestors().last()?.to_string();
-    let start = usize::from(node.text_trimmed_range().start());
-    let before = source.get(..start)?;
-    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
-    Some(before[line_start..].to_string())
-}
-
-/// Check whether `expr` contains a string over several lines, whose content
-/// would change if its lines were dedented.
-fn contains_multiline_string(expr: &AnyRExpression) -> bool {
-    expr.syntax()
-        .descendants()
-        .any(|node| RStringValue::can_cast(node.kind()) && node.text_trimmed().contains_char('\n'))
-}
-
-fn parenthesize_if(condition: bool, text: String) -> String {
-    if condition { format!("({text})") } else { text }
-}
-
-/// Return the text of `expr`, with parentheses if it can't be an operand of
-/// `%||%` as is.
-fn operand(expr: &AnyRExpression) -> String {
-    parenthesize_if(needs_parentheses(expr), expr.to_trimmed_string())
 }
 
 /// Check whether `expr` needs parentheses as an operand of `%||%`. Only `^`,
@@ -311,15 +312,4 @@ fn parent_operator(node: &RSyntaxNode) -> Option<(RSyntaxKind, bool)> {
         RBinaryExpression::cast(parent)?.operator().ok()?.kind(),
         false,
     ))
-}
-
-/// Check whether `node` is an operand of an operator, other than the value of
-/// an assignment.
-fn is_operand(node: &RSyntaxNode) -> bool {
-    parent_operator(node).is_some_and(|(kind, _)| {
-        !matches!(
-            kind,
-            RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
-        )
-    })
 }

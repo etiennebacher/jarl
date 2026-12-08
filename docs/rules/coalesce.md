@@ -13,7 +13,7 @@ and recommends `x %||% y` instead. It also reports
 ## Why is this bad?
 
 `x %||% y` returns `y` if `x` is `NULL`, and `x` otherwise. It is shorter
-than the `if` statement and doesn't repeat `x`.
+and clearer than the `if` statement and doesn't repeat `x`.
 
 This rule is only enabled if the project uses R >= 4.4.0, since `%||%` was
 introduced in this version.
@@ -23,8 +23,8 @@ This rule has automatic fixes, except in two cases:
 - The default value has several expressions, as in
   `if (is.null(x)) { y <- 1; y } else x`.
 - `x` contains a function call, as in `if (is.null(f())) y else f()`.
-  The `if` statement calls `f()` twice but `%||%` calls it once, which
-  changes the behavior of calls with side effects.
+  The `if` statement calls `f()` twice but `%||%` calls it once, which may
+  change the behavior of calls with side effects.
 
 ## Example
 

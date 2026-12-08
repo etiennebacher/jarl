@@ -48,7 +48,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (is.null(x)) y else x
-          | ------------------------ `if (is.null(x)) y else x` can be written with `%||%`.
+          | ------------------------ `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -58,7 +58,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (is.null(x)) { y } else x
-          | ---------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          | ---------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -68,7 +68,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (is.null(x)) y else { x }
-          | ---------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          | ---------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -78,7 +78,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (is.null(x[1])) y else x[1]
-          | ------------------------------ `if (is.null(x)) y else x` can be written with `%||%`.
+          | ------------------------------ `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -88,7 +88,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (!is.null(x)) x else y
-          | ------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
+          | ------------------------- `if (!is.null(x)) x else y` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -98,7 +98,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (!is.null(x)) { x } else { y }
-          | --------------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
+          | --------------------------------- `if (!is.null(x)) x else y` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -108,7 +108,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if ((is.null(x))) y else x
-          | -------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          | -------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -118,7 +118,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (!(is.null(x))) x else y
-          | --------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
+          | --------------------------- `if (!is.null(x)) x else y` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -128,7 +128,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (base::is.null(x)) y else x
-          | ------------------------------ `if (is.null(x)) y else x` can be written with `%||%`.
+          | ------------------------------ `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -138,7 +138,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (is.null(s <- foo(x))) y else s
-          | ---------------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          | ---------------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -179,7 +179,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (is.null(x)) { y <- 1; y } else x
-          | ------------------------------------ `if (is.null(x)) y else x` can be written with `%||%`.
+          | ------------------------------------ `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -190,7 +190,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (is.null(foo(x))) y else foo(x)
-          | ---------------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          | ---------------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
         Found 1 error.
@@ -200,7 +200,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | if (!is.null(x[f()])) x[f()] else y
-          | ----------------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
+          | ----------------------------------- `if (!is.null(x)) x else y` can be simplified with `%||%`.
           |
           = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
         Found 1 error.
