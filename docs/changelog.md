@@ -85,6 +85,10 @@
 
 * Improve robustness of `unused_function`, leading to fewer false negatives (#822).
 
+* `numeric_leading_zero` now also reports integer literals that start with `.`,
+  such as `.5e3L` and `.5L`, and its diagnostics show the suggested number
+  (#834, @Yousa-Mirage).
+
 ## 0.7.1
 
 This release doesn't contain any change compared to the 0.7.0 release found on Github.
