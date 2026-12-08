@@ -1,9 +1,9 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
 use crate::utils::StatementsExt;
-use crate::utils::{get_function_name, node_contains_comments};
+use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
 use air_r_syntax::*;
-use biome_rowan::AstNode;
+use biome_rowan::{AstNode, AstSeparatedList};
 
 /// <!-- docs: start -->
 /// Version added: 0.0.19
@@ -69,214 +69,174 @@ use biome_rowan::AstNode;
 /// See `?Control`
 /// <!-- docs: end -->
 pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
-    let condition = ast.condition()?;
-    let consequence = ast.consequence()?;
-    let alternative = if let Some(else_clause) = ast.else_clause() {
-        else_clause.alternative()?
-    } else {
+    let Some(else_clause) = ast.else_clause() else {
+        return Ok(None);
+    };
+    let Some((tested, negated)) = is_null_test(&ast.condition()?)? else {
         return Ok(None);
     };
 
-    let mut msg = "".to_string();
-    let mut fix_content = "".to_string();
-    let mut skip_fix = false;
-    let mut help = "Use `x %||% y` instead.";
+    // The value branch returns `x`, the default branch returns `y`.
+    let (value, default) = if negated {
+        (ast.consequence()?, else_clause.alternative()?)
+    } else {
+        (else_clause.alternative()?, ast.consequence()?)
+    };
+    let Some(value) = single_expression(&value) else {
+        return Ok(None);
+    };
 
-    // Check if consequence or alternative have multiple expressions
-    let consequence_has_multiple = has_multiple_expressions(&consequence);
-    let alternative_has_multiple = has_multiple_expressions(&alternative);
-
-    // If either has multiple expressions, we'll report but not fix
-    if consequence_has_multiple || alternative_has_multiple {
-        skip_fix = true;
-    }
-
-    // Case 1:
-    // if (is.null(x)) y else x  => x %||% y
-    if let Some(condition) = condition.as_r_call() {
-        let function = condition.function()?;
-        let fn_name = get_function_name(function);
-        if fn_name != "is.null" {
-            return Ok(None);
-        }
-
-        let fn_body = condition
-            .arguments()?
-            .items()
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter_map(|x| x.value())
-            .collect::<Vec<AnyRExpression>>();
-
-        if fn_body.len() != 1 {
-            return Ok(None);
-        }
-
-        let fn_body = fn_body.first().unwrap();
-        // `%||%` evaluates `x` once instead of twice, which may change the
-        // behavior of calls with side effects.
-        if fn_body
-            .syntax()
-            .descendants()
-            .any(|node| RCall::can_cast(node.kind()))
-        {
-            skip_fix = true;
-            help = "Use `x %||% y` instead. Note that `%||%` evaluates `x` only once.";
-        }
-        let alternative = extract_single_expression(&alternative);
-        let consequence = extract_single_expression(&consequence);
-
-        let inside_null_same_as_alternative =
-            fn_body.to_trimmed_string() == alternative.to_trimmed_string();
-
-        if !inside_null_same_as_alternative {
-            return Ok(None);
-        }
-
-        msg = "`if (is.null(x)) y else x` can be simplified.".to_string();
-
-        if !skip_fix {
-            fix_content = coalesce_fix(ast, fn_body, &consequence);
-        }
-    }
-
-    // Case 2:
-    // if (!is.null(x)) x else y  => x %||% y
-    if let Some(condition) = condition.as_r_unary_expression() {
-        let operator = condition.operator()?;
-        if operator.text_trimmed() != "!" {
-            return Ok(None);
-        }
-
-        let function = condition.argument()?;
-        let call = unwrap_or_return_none!(function.as_r_call());
-        let function = call.function()?;
-
-        let fn_name = get_function_name(function);
-        if fn_name != "is.null" {
-            return Ok(None);
-        }
-
-        let fn_body = call
-            .arguments()?
-            .items()
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter_map(|x| x.value())
-            .collect::<Vec<AnyRExpression>>();
-
-        if fn_body.len() != 1 {
-            return Ok(None);
-        }
-
-        let fn_body = fn_body.first().unwrap();
-        // `%||%` evaluates `x` once instead of twice, which may change the
-        // behavior of calls with side effects.
-        if fn_body
-            .syntax()
-            .descendants()
-            .any(|node| RCall::can_cast(node.kind()))
-        {
-            skip_fix = true;
-            help = "Use `x %||% y` instead. Note that `%||%` evaluates `x` only once.";
-        }
-        let consequence = extract_single_expression(&consequence);
-        let alternative = extract_single_expression(&alternative);
-
-        let inside_null_same_as_consequence =
-            fn_body.to_trimmed_string() == consequence.to_trimmed_string();
-
-        if !inside_null_same_as_consequence {
-            return Ok(None);
-        }
-
-        msg = "`if (!is.null(x)) x else y` can be simplified.".to_string();
-
-        if !skip_fix {
-            fix_content = coalesce_fix(ast, fn_body, &alternative);
-        }
-    }
-
-    if msg.is_empty() {
+    // In `if (is.null(s <- f())) y else s`, the value branch returns `s`.
+    let assigned = assignment_target(&tested)?;
+    if value.to_trimmed_string() != assigned.as_ref().unwrap_or(&tested).to_trimmed_string() {
         return Ok(None);
     }
 
-    let range = ast.syntax().text_trimmed_range();
-    let diagnostic = Diagnostic::new(
-        ViolationData::new(Rule::Coalesce, msg, Some(help.to_string())),
-        range,
-        Fix::new(
-            range,
-            fix_content.clone(),
-            node_contains_comments(ast.syntax()) || skip_fix,
+    let default = single_expression(&default);
+    let null_default = matches!(default, Some(AnyRExpression::RNullExpression(_)));
+    let (msg, mut help) = match (negated, null_default) {
+        (false, false) => (
+            "`if (is.null(x)) y else x` can be simplified.",
+            "Use `x %||% y` instead.",
         ),
-    );
+        (true, false) => (
+            "`if (!is.null(x)) x else y` can be simplified.",
+            "Use `x %||% y` instead.",
+        ),
+        (false, true) => (
+            "`if (is.null(x)) NULL else x` can be simplified.",
+            "Use `x` instead.",
+        ),
+        (true, true) => (
+            "`if (!is.null(x)) x else NULL` can be simplified.",
+            "Use `x` instead.",
+        ),
+    };
 
-    Ok(Some(diagnostic))
-}
-
-// Check if an expression has multiple statements
-fn has_multiple_expressions(input: &AnyRExpression) -> bool {
-    if let Some(braced) = input.as_r_braced_statements() {
-        let expressions = braced.expressions();
-        expressions.len() > 1
+    // `%||%` evaluates `x` once instead of twice, which may change the
+    // behavior of calls with side effects. A default with several
+    // expressions can't be moved either.
+    let fix_content = if value
+        .syntax()
+        .descendants()
+        .any(|node| RCall::can_cast(node.kind()))
+    {
+        help = "Use `x %||% y` instead. Note that `%||%` evaluates `x` only once.";
+        None
+    } else if null_default {
+        let wrap = assigned.is_some() || (needs_parentheses(&tested) && is_operand(ast.syntax()));
+        Some(parenthesize_if(wrap, tested.to_trimmed_string()))
     } else {
-        false
+        default.map(|default| {
+            let fix = format!("{} %||% {}", operand(&tested), operand(&default));
+            // Add parentheses when the `if` statement is an operand of an
+            // operator that binds at least as tightly as `%||%`: unary
+            // operators, `^`, `:`, `%%` operators, and `|>`.
+            let parent = ast.syntax().parent();
+            let is_unary_operand = parent
+                .as_ref()
+                .is_some_and(|parent| RUnaryExpression::can_cast(parent.kind()));
+            let is_tight_binary_operand =
+                parent
+                    .and_then(RBinaryExpression::cast)
+                    .is_some_and(|binary| {
+                        binary.operator().is_ok_and(|operator| {
+                            matches!(
+                                operator.kind(),
+                                RSyntaxKind::EXPONENTIATE
+                                    | RSyntaxKind::COLON
+                                    | RSyntaxKind::SPECIAL
+                                    | RSyntaxKind::PIPE
+                            )
+                        })
+                    });
+            parenthesize_if(is_unary_operand || is_tight_binary_operand, fix)
+        })
+    };
+
+    let range = ast.syntax().text_trimmed_range();
+    let skip_fix = fix_content.is_none() || node_contains_comments(ast.syntax());
+    Ok(Some(Diagnostic::new(
+        ViolationData::new(Rule::Coalesce, msg.to_string(), Some(help.to_string())),
+        range,
+        Fix::new(range, fix_content.unwrap_or_default(), skip_fix),
+    )))
+}
+
+/// Return the argument of `is.null()` in `is.null(x)` or `!is.null(x)`,
+/// possibly in parentheses, and whether it is negated.
+fn is_null_test(condition: &AnyRExpression) -> anyhow::Result<Option<(AnyRExpression, bool)>> {
+    let mut condition = skip_parentheses(condition.clone())?;
+    let mut negated = false;
+    if let AnyRExpression::RUnaryExpression(unary) = &condition
+        && unary.operator()?.kind() == RSyntaxKind::BANG
+    {
+        condition = skip_parentheses(unary.argument()?)?;
+        negated = true;
+    }
+
+    let AnyRExpression::RCall(call) = condition else {
+        return Ok(None);
+    };
+    let function = call.function()?;
+    let is_base_is_null = get_function_name(function.clone()) == "is.null"
+        && get_function_namespace_prefix(function).is_none_or(|prefix| prefix == "base::");
+    if !is_base_is_null {
+        return Ok(None);
+    }
+
+    let mut arguments = call.arguments()?.items().iter();
+    let (Some(Ok(argument)), None) = (arguments.next(), arguments.next()) else {
+        return Ok(None);
+    };
+    Ok(argument.value().map(|value| (value, negated)))
+}
+
+fn skip_parentheses(mut expr: AnyRExpression) -> anyhow::Result<AnyRExpression> {
+    while let AnyRExpression::RParenthesizedExpression(parenthesized) = expr {
+        expr = parenthesized.body()?;
+    }
+    Ok(expr)
+}
+
+/// Return the expression of a branch: the branch itself, or the only
+/// expression in braces. Return `None` for braces with several expressions.
+fn single_expression(branch: &AnyRExpression) -> Option<AnyRExpression> {
+    let AnyRExpression::RBracedStatements(braced) = branch else {
+        return Some(branch.clone());
+    };
+    match braced.expressions().as_slice() {
+        [expression] => Some(expression.clone()),
+        _ => None,
     }
 }
 
-// Extract single expression from braced expressions, or return the expression as-is
-fn extract_single_expression(input: &AnyRExpression) -> AnyRExpression {
-    if let Some(braced) = input.as_r_braced_statements() {
-        let expressions: Vec<_> = braced.expressions().into_iter().collect();
-        if expressions.len() == 1 {
-            // Single expression in braces, extract it
-            if let Some(expr) = expressions.first() {
-                return expr.clone();
-            }
-        }
-    }
-
-    input.clone()
+/// Return the variable assigned in `s <- f()` or `f() -> s`.
+fn assignment_target(expr: &AnyRExpression) -> anyhow::Result<Option<AnyRExpression>> {
+    let AnyRExpression::RBinaryExpression(binary) = expr else {
+        return Ok(None);
+    };
+    Ok(match binary.operator()?.kind() {
+        RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN => Some(binary.left()?),
+        RSyntaxKind::ASSIGN_RIGHT | RSyntaxKind::SUPER_ASSIGN_RIGHT => Some(binary.right()?),
+        _ => None,
+    })
 }
 
-/// Build `x %||% y`. `%||%` binds more tightly than most operators, so add
-/// parentheses around operands such as `a + b`, and around the result when the
-/// `if` statement is an operand of `-`, `^`, `:`, or another `%%` operator.
-fn coalesce_fix(ast: &RIfStatement, value: &AnyRExpression, default: &AnyRExpression) -> String {
-    let fix = format!("{} %||% {}", operand(value), operand(default));
-
-    // Add parentheses when the `if` statement is an operand of an operator
-    // that binds at least as tightly as `%||%`: unary operators, `^`, `:`,
-    // `%%` operators, and `|>`.
-    let parent = ast.syntax().parent();
-    let is_unary_operand = parent
-        .as_ref()
-        .is_some_and(|parent| RUnaryExpression::can_cast(parent.kind()));
-    let is_tight_binary_operand = parent
-        .and_then(RBinaryExpression::cast)
-        .is_some_and(|binary| {
-            binary.operator().is_ok_and(|operator| {
-                matches!(
-                    operator.kind(),
-                    RSyntaxKind::EXPONENTIATE
-                        | RSyntaxKind::COLON
-                        | RSyntaxKind::SPECIAL
-                        | RSyntaxKind::PIPE
-                )
-            })
-        });
-    if is_unary_operand || is_tight_binary_operand {
-        format!("({fix})")
-    } else {
-        fix
-    }
+fn parenthesize_if(condition: bool, text: String) -> String {
+    if condition { format!("({text})") } else { text }
 }
 
 /// Return the text of `expr`, with parentheses if it can't be an operand of
 /// `%||%` as is.
 fn operand(expr: &AnyRExpression) -> String {
-    let needs_parentheses = match expr {
+    parenthesize_if(needs_parentheses(expr), expr.to_trimmed_string())
+}
+
+/// Check whether `expr` needs parentheses as an operand of `%||%`. Only `^`,
+/// `:`, unary `-` and `+`, calls, subsets, and constants bind more tightly.
+fn needs_parentheses(expr: &AnyRExpression) -> bool {
+    match expr {
         AnyRExpression::RBinaryExpression(binary) => !binary.operator().is_ok_and(|operator| {
             matches!(
                 operator.kind(),
@@ -292,10 +252,24 @@ fn operand(expr: &AnyRExpression) -> String {
         | AnyRExpression::RWhileStatement(_)
         | AnyRExpression::RRepeatStatement(_) => true,
         _ => false,
-    };
-    if needs_parentheses {
-        format!("({})", expr.to_trimmed_string())
-    } else {
-        expr.to_trimmed_string()
     }
+}
+
+/// Check whether `node` is an operand of a unary or binary operator, other
+/// than the value of an assignment.
+fn is_operand(node: &RSyntaxNode) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if RUnaryExpression::can_cast(parent.kind()) {
+        return true;
+    }
+    RBinaryExpression::cast(parent).is_some_and(|binary| {
+        !binary.operator().is_ok_and(|operator| {
+            matches!(
+                operator.kind(),
+                RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
+            )
+        })
+    })
 }

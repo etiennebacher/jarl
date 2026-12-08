@@ -27,9 +27,8 @@ mod tests {
         expect_no_lint("if (!is.null(x)) {x \n z} else y", "coalesce", version);
         expect_no_lint("if (is.null(s <- foo())) y else x", "coalesce", version);
         expect_no_lint("if (!is.null(s <- foo())) x else y", "coalesce", version);
-
-        // TODO: should maybe be reported? lintr reports this
-        expect_no_lint("if (is.null(s <- foo(x))) y else s", "coalesce", version);
+        expect_no_lint("if (pkg::is.null(x)) y else x", "coalesce", version);
+        expect_no_lint("if (!!is.null(x)) x else y", "coalesce", version);
 
         // `%||%` doesn't exist in this version
         expect_no_lint("if (is.null(x)) y else x", "coalesce", Some("4.3"));
@@ -231,6 +230,18 @@ mod tests {
                     "a ^ if (is.null(x)) y else x",
                     "z <- if (is.null(x)) y else x",
                     "a + if (is.null(x)) y else x",
+                    // Parentheses, `base::`, and assignments in `is.null()`.
+                    "if ((is.null(x))) y else x",
+                    "if (!(is.null(x))) x else y",
+                    "if (base::is.null(x)) y else x",
+                    "if (is.null(s <- foo(x))) y else s",
+                    "if (!is.null(foo(x) -> s)) s else y",
+                    // `x %||% NULL` is `x`.
+                    "if (is.null(x)) NULL else x",
+                    "if (!is.null(x)) x else { NULL }",
+                    "if (is.null(s <- foo(x))) NULL else s",
+                    "z <- if (is.null(a + b)) NULL else a + b",
+                    "z - if (is.null(a + b)) NULL else a + b",
                 ],
                 "coalesce",
                 version
