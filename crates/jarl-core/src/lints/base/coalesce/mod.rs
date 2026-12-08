@@ -130,6 +130,16 @@ mod tests {
           = help: Use `x %||% y` instead.
         Found 1 error.
         ");
+        assert_snapshot!(snapshot_lint("if (is.null(x)) y else (x)"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(x)) y else (x)
+          | -------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
         assert_snapshot!(snapshot_lint("if (base::is.null(x)) y else x"), @"
         warning: coalesce
          --> <test>:1:1
@@ -266,6 +276,9 @@ mod tests {
                     // Parentheses, `base::`, and assignments in `is.null()`.
                     "if ((is.null(x))) y else x",
                     "if (!(is.null(x))) x else y",
+                    "if (is.null(x)) y else (x)",
+                    "if (!is.null(x)) ((x)) else y",
+                    "if (is.null(x)) y else { (x) }",
                     "if (base::is.null(x)) y else x",
                     "if (is.null(s <- foo(x))) y else s",
                     "if (!is.null(foo(x) -> s)) s else y",
@@ -280,6 +293,9 @@ mod tests {
                     "if (!is.null(foo(x) -> s)) s else NULL",
                     "z <- if (is.null(a + b)) NULL else a + b",
                     "z - if (is.null(a + b)) NULL else a + b",
+                    "-if (is.null(a:b)) NULL else a:b",
+                    "2 ^ if (is.null(a:b)) NULL else a:b",
+                    "z : if (is.null(-a)) NULL else -a",
                     // `%||%` binds more tightly than most operators.
                     "if (is.null(x)) a + b else x",
                     "if (is.null(x)) a == b else x",

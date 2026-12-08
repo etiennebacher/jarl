@@ -72,9 +72,13 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
     } else {
         (else_clause.alternative()?, ast.consequence()?)
     };
-    let Some(value) = single_expression(&value) else {
+    let Some(mut value) = single_expression(&value) else {
         return Ok(None);
     };
+    // Skip parentheses around the value, as in `if (is.null(x)) y else (x)`.
+    while let AnyRExpression::RParenthesizedExpression(parenthesized) = &value {
+        value = parenthesized.body()?;
+    }
 
     // In `if (is.null(s <- f())) y else s`, the value branch returns `s`.
     let assigned = match &tested {
@@ -135,13 +139,20 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         //    `if (is.null(s <- f())) NULL else s` => `(s <- f())`
         let is_assignment = assigned.is_some();
 
-        // 2. `x` binds more loosely than `%||%` and the `if` statement is an
-        //    operand of an operator, so the operator would apply to only part
-        //    of `x`:
+        // 2. `x` contains an operator and the `if` statement is an operand of
+        //    another operator, which could apply to only part of `x`. This
+        //    doesn't depend on `%||%`, so even `a:b`, which binds more tightly
+        //    than `%||%`, needs parentheses:
         //    `z - if (is.null(a + b)) NULL else a + b` => `z - (a + b)`
+        //    `-if (is.null(a:b)) NULL else a:b` => `-(a:b)`
         //    The value of an assignment doesn't need parentheses:
         //    `z <- if (is.null(a + b)) NULL else a + b` => `z <- a + b`
-        let is_split_by_operator = needs_parentheses(&tested)
+        let has_operator = needs_parentheses(&tested)
+            || matches!(
+                tested,
+                AnyRExpression::RBinaryExpression(_) | AnyRExpression::RUnaryExpression(_)
+            );
+        let is_split_by_operator = has_operator
             && parent_operator(ast.syntax()).is_some_and(|(kind, _)| {
                 !matches!(
                     kind,
