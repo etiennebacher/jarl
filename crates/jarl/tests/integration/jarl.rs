@@ -694,9 +694,9 @@ fn test_safe_and_unsafe_lints() -> anyhow::Result<()> {
      --> test2.R:1:2
       |
     1 | !all.equal(x, y)
-      |  --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+      |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
       |
-      = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+      = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
 
     ── Summary ──────────────────────────────────────

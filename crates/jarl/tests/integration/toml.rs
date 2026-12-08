@@ -291,9 +291,9 @@ any(duplicated(x))
      --> test.R:4:2
       |
     4 | !all.equal(x, y)
-      |  --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+      |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
       |
-      = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+      = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
 
     ── Summary ──────────────────────────────────────

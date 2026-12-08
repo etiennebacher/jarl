@@ -9,45 +9,52 @@ use biome_rowan::{AstNode, AstSeparatedList};
 ///
 /// ## What it does
 ///
-/// Checks for dangerous usage of `all.equal(...)`, for instance in `if()`
-/// conditions or `while()` loops.
+/// Checks for `all.equal()` results used as logical values: in `if` and
+/// `while` conditions, and in operands of `!`, `&&`, `||`, `&`, and `|`. It
+/// also reports `isFALSE(all.equal())`.
 ///
 /// ## Why is this bad?
 ///
-/// `all.equal()` returns `TRUE` in the absence of differences but returns a
-/// character string (not `FALSE`) in the presence of differences. Usage of
-/// `all.equal()` without wrapping it in `isTRUE()` are thus likely to generate
-/// unexpected errors if the compared objects have differences. An alternative
-/// is to use `identical()` to compare vector of strings or when exact equality
-/// is expected.
+/// `all.equal()` returns `TRUE` when the objects are equal, but a character
+/// vector describing the differences, not `FALSE`, when they differ:
 ///
-/// This rule has automated fixes that are marked unsafe and therefore require
-/// passing `--unsafe-fixes`. This is because automatically fixing those cases
-/// can change the runtime behavior if some code relied on the behaviour of
-/// `all.equal()` (likely by mistake).
+/// ```r
+/// all.equal(1, 2)
+/// #> [1] "Mean relative difference: 1"
+/// ```
+///
+/// Using this result as a logical value fails when the objects differ, as in
+/// `if (all.equal(a, b))` or `!all.equal(a, b)`. `isFALSE(all.equal(a, b))`
+/// doesn't fail, but it is always `FALSE`, so it never detects differences.
+/// Wrap `all.equal()` in `isTRUE()` instead, or use `identical()` when exact
+/// equality is expected.
+///
+/// `stopifnot(all.equal(a, b))` is not reported, because `stopifnot()` handles
+/// the result of `all.equal()` and shows the differences.
+///
+/// This rule has automatic fixes that are marked unsafe and therefore require
+/// passing `--unsafe-fixes`: code that failed or was always `FALSE` behaves
+/// differently after the fix.
 ///
 /// ## Example
 ///
 /// ```r
 /// a <- 1
-/// b <- 1
+/// b <- 1.1
 ///
-/// if (all.equal(a, b, tolerance = 1e-3)) message('equal')
-/// if (all.equal(a, b)) message('equal')
-/// !all.equal(a, b)
-/// isFALSE(all.equal(a, b))
-///
+/// if (all.equal(a, b)) message("equal")
+/// if (!all.equal(a, b)) message("different")
+/// if (isFALSE(all.equal(a, b))) message("different")
 /// ```
 ///
 /// Use instead:
+///
 /// ```r
 /// a <- 1
-/// b <- 1
+/// b <- 1.1
 ///
-/// if (isTRUE(all.equal(a, b, tolerance = 1e-3))) message('equal')
-/// if (isTRUE(all.equal(a, b))) message('equal')
-/// !isTRUE(all.equal(a, b))
-/// !isTRUE(all.equal(a, b))
+/// if (isTRUE(all.equal(a, b))) message("equal")
+/// if (!isTRUE(all.equal(a, b))) message("different")
 /// ```
 ///
 /// ## References
@@ -60,47 +67,38 @@ pub fn all_equal(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
     }
     let value = piped_value(ast.syntax());
 
-    // 1) `isFALSE(all.equal())` is always `FALSE`.
-    if let Some(is_false) = is_false_call(&value)? {
-        let range = is_false.text_trimmed_range();
+    let (replaced, message, help, fix_content) = if let Some(is_false) = is_false_call(&value)? {
         let negation = format!("!isTRUE({})", value.text_trimmed());
         let fix_content = if needs_parentheses(&is_false) {
             format!("({negation})")
         } else {
             negation
         };
-        return Ok(Some(Diagnostic::new(
-            ViolationData::new(
-                Rule::AllEqual,
-                "`isFALSE(all.equal())` always returns `FALSE`".to_string(),
-                Some("Use `!isTRUE()` to check for differences instead.".to_string()),
-            ),
-            range,
-            Fix::new(range, fix_content, node_contains_comments(&is_false)),
-        )));
-    }
-
-    // 2) Uses as a logical value fail: `if (all.equal())`, `!all.equal()`, etc.
-    if !is_logical_operand(&value) {
+        (
+            is_false,
+            "`isFALSE(all.equal())` is always `FALSE`.",
+            "Use `!isTRUE(all.equal())` to check for differences.",
+            fix_content,
+        )
+    } else if is_logical_operand(&value) {
+        // Replace only the value: a comment after `!` stays in place.
+        let fix_content = format!("isTRUE({})", value.text_trimmed());
+        (
+            value,
+            "`all.equal()` returns a string, not `FALSE`, when the objects differ.",
+            "Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.",
+            fix_content,
+        )
+    } else {
         return Ok(None);
-    }
+    };
 
-    let msg = "If `all.equal()` is false, it will return a string and not `FALSE`.".to_string();
-    // Replace only the value: a comment after `!` stays in place.
-    let range = value.text_trimmed_range();
-    let fix_content = format!("isTRUE({})", value.text_trimmed());
-
-    let diagnostic = Diagnostic::new(
-        ViolationData::new(
-            Rule::AllEqual,
-            msg,
-            Some("Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.".to_string()),
-        ),
+    let range = replaced.text_trimmed_range();
+    Ok(Some(Diagnostic::new(
+        ViolationData::new(Rule::AllEqual, message.to_string(), Some(help.to_string())),
         range,
-        Fix::new(range, fix_content, node_contains_comments(&value)),
-    );
-
-    Ok(Some(diagnostic))
+        Fix::new(range, fix_content, node_contains_comments(&replaced)),
+    )))
 }
 
 /// Accept an unqualified call or one qualified with `base::`.

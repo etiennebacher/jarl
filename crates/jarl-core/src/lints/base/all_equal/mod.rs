@@ -49,9 +49,9 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (all.equal(a, b, tolerance = 1e-3)) message('equal')
-          |     --------------------------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |     --------------------------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         "
         );
@@ -60,9 +60,9 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (all.equal(a, b)) message('equal')
-          |     --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |     --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("!all.equal(a, b)"), @"
@@ -70,9 +70,9 @@ mod tests {
          --> <test>:1:2
           |
         1 | !all.equal(a, b)
-          |  --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("while (all.equal(a, b)) message('equal')"), @"
@@ -80,9 +80,9 @@ mod tests {
          --> <test>:1:8
           |
         1 | while (all.equal(a, b)) message('equal')
-          |        --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |        --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("isFALSE(all.equal(a, b))"), @"
@@ -90,9 +90,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | isFALSE(all.equal(a, b))
-          | ------------------------ `isFALSE(all.equal())` always returns `FALSE`
+          | ------------------------ `isFALSE(all.equal())` is always `FALSE`.
           |
-          = help: Use `!isTRUE()` to check for differences instead.
+          = help: Use `!isTRUE(all.equal())` to check for differences.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("all.equal(a, b) |> \n isFALSE()"), @"
@@ -101,9 +101,9 @@ mod tests {
           |
         1 | / all.equal(a, b) |> 
         2 | |  isFALSE()
-          | |__________- `isFALSE(all.equal())` always returns `FALSE`
+          | |__________- `isFALSE(all.equal())` is always `FALSE`.
           |
-          = help: Use `!isTRUE()` to check for differences instead.
+          = help: Use `!isTRUE(all.equal())` to check for differences.
         Found 1 error.
         ");
     }
@@ -115,9 +115,9 @@ mod tests {
          --> <test>:1:6
           |
         1 | if ((all.equal(a, b))) 1
-          |      --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |      --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (!(all.equal(a, b))) 1"), @"
@@ -125,9 +125,9 @@ mod tests {
          --> <test>:1:7
           |
         1 | if (!(all.equal(a, b))) 1
-          |       --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |       --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (all.equal(a, b) && x) 1"), @"
@@ -135,9 +135,9 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (all.equal(a, b) && x) 1
-          |     --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |     --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (x || all.equal(a, b)) 1"), @"
@@ -145,9 +145,9 @@ mod tests {
          --> <test>:1:10
           |
         1 | if (x || all.equal(a, b)) 1
-          |          --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |          --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("all.equal(a, b) & x"), @"
@@ -155,9 +155,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | all.equal(a, b) & x
-          | --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          | --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x | all.equal(a, b)"), @"
@@ -165,9 +165,9 @@ mod tests {
          --> <test>:1:5
           |
         1 | x | all.equal(a, b)
-          |     --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |     --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (a |> all.equal(b)) 1"), @"
@@ -175,9 +175,9 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (a |> all.equal(b)) 1
-          |     ----------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |     ----------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("while (!(a %>% all.equal(b))) 1"), @"
@@ -185,9 +185,9 @@ mod tests {
          --> <test>:1:10
           |
         1 | while (!(a %>% all.equal(b))) 1
-          |          ------------------ If `all.equal()` is false, it will return a string and not `FALSE`.
+          |          ------------------ `all.equal()` returns a string, not `FALSE`, when the objects differ.
           |
-          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+          = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
     }
@@ -199,9 +199,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | isFALSE(x = all.equal(a, b))
-          | ---------------------------- `isFALSE(all.equal())` always returns `FALSE`
+          | ---------------------------- `isFALSE(all.equal())` is always `FALSE`.
           |
-          = help: Use `!isTRUE()` to check for differences instead.
+          = help: Use `!isTRUE(all.equal())` to check for differences.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("isFALSE((all.equal(a, b)))"), @"
@@ -209,9 +209,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | isFALSE((all.equal(a, b)))
-          | -------------------------- `isFALSE(all.equal())` always returns `FALSE`
+          | -------------------------- `isFALSE(all.equal())` is always `FALSE`.
           |
-          = help: Use `!isTRUE()` to check for differences instead.
+          = help: Use `!isTRUE(all.equal())` to check for differences.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("a |> all.equal(b) |> isFALSE()"), @"
@@ -219,9 +219,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | a |> all.equal(b) |> isFALSE()
-          | ------------------------------ `isFALSE(all.equal())` always returns `FALSE`
+          | ------------------------------ `isFALSE(all.equal())` is always `FALSE`.
           |
-          = help: Use `!isTRUE()` to check for differences instead.
+          = help: Use `!isTRUE(all.equal())` to check for differences.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("base::isFALSE(base::all.equal(a, b))"), @"
@@ -229,9 +229,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | base::isFALSE(base::all.equal(a, b))
-          | ------------------------------------ `isFALSE(all.equal())` always returns `FALSE`
+          | ------------------------------------ `isFALSE(all.equal())` is always `FALSE`.
           |
-          = help: Use `!isTRUE()` to check for differences instead.
+          = help: Use `!isTRUE(all.equal())` to check for differences.
         Found 1 error.
         ");
     }
