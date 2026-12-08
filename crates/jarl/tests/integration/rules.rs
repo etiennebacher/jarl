@@ -308,12 +308,12 @@ any(is.na(x))
     exit_code: 1
     ----- stdout -----
     warning: all_equal
-     --> test.R:3:1
+     --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      | ---------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
-      = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+      = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
 
     ── Summary ──────────────────────────────────────
@@ -347,12 +347,12 @@ any(is.na(x))
       = help: Use `anyNA(...)` instead.
 
     warning: all_equal
-     --> test.R:3:1
+     --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      | ---------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
-      = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+      = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
 
     ── Summary ──────────────────────────────────────
@@ -378,12 +378,12 @@ any(is.na(x))
     exit_code: 1
     ----- stdout -----
     warning: all_equal
-     --> test.R:3:1
+     --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      | ---------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
-      = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+      = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
 
     ── Summary ──────────────────────────────────────
@@ -569,12 +569,12 @@ any(is.na(x))
     exit_code: 1
     ----- stdout -----
     warning: all_equal
-     --> test.R:3:1
+     --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      | ---------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
-      = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+      = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
 
     ── Summary ──────────────────────────────────────
