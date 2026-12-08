@@ -112,10 +112,11 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         }
 
         let fn_body = fn_body.first().unwrap();
-        let alternative_str = extract_single_expression(&alternative);
-        let consequence_str = extract_single_expression(&consequence);
+        let alternative = extract_single_expression(&alternative);
+        let consequence = extract_single_expression(&consequence);
 
-        let inside_null_same_as_alternative = fn_body.to_trimmed_string() == alternative_str;
+        let inside_null_same_as_alternative =
+            fn_body.to_trimmed_string() == alternative.to_trimmed_string();
 
         if !inside_null_same_as_alternative {
             return Ok(None);
@@ -124,7 +125,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         msg = "`if (is.null(x)) y else x` can be simplified.".to_string();
 
         if !skip_fix {
-            fix_content = format!("{} %||% {}", fn_body.to_trimmed_string(), consequence_str);
+            fix_content = coalesce_fix(ast, fn_body, &consequence);
         }
     }
 
@@ -158,10 +159,11 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         }
 
         let fn_body = fn_body.first().unwrap();
-        let consequence_str = extract_single_expression(&consequence);
-        let alternative_str = extract_single_expression(&alternative);
+        let consequence = extract_single_expression(&consequence);
+        let alternative = extract_single_expression(&alternative);
 
-        let inside_null_same_as_consequence = fn_body.to_trimmed_string() == consequence_str;
+        let inside_null_same_as_consequence =
+            fn_body.to_trimmed_string() == consequence.to_trimmed_string();
 
         if !inside_null_same_as_consequence {
             return Ok(None);
@@ -170,7 +172,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         msg = "`if (!is.null(x)) x else y` can be simplified.".to_string();
 
         if !skip_fix {
-            fix_content = format!("{} %||% {}", fn_body.to_trimmed_string(), alternative_str);
+            fix_content = coalesce_fix(ast, fn_body, &alternative);
         }
     }
 
@@ -207,16 +209,76 @@ fn has_multiple_expressions(input: &AnyRExpression) -> bool {
 }
 
 // Extract single expression from braced expressions, or return the expression as-is
-fn extract_single_expression(input: &AnyRExpression) -> String {
+fn extract_single_expression(input: &AnyRExpression) -> AnyRExpression {
     if let Some(braced) = input.as_r_braced_statements() {
         let expressions: Vec<_> = braced.expressions().into_iter().collect();
         if expressions.len() == 1 {
             // Single expression in braces, extract it
             if let Some(expr) = expressions.first() {
-                return expr.to_trimmed_string();
+                return expr.clone();
             }
         }
     }
 
-    input.to_trimmed_string()
+    input.clone()
+}
+
+/// Build `x %||% y`. `%||%` binds more tightly than most operators, so add
+/// parentheses around operands such as `a + b`, and around the result when the
+/// `if` statement is an operand of `-`, `^`, `:`, or another `%%` operator.
+fn coalesce_fix(ast: &RIfStatement, value: &AnyRExpression, default: &AnyRExpression) -> String {
+    let fix = format!("{} %||% {}", operand(value), operand(default));
+
+    // Add parentheses when the `if` statement is an operand of an operator
+    // that binds at least as tightly as `%||%`: unary operators, `^`, `:`,
+    // `%%` operators, and `|>`.
+    let parent = ast.syntax().parent();
+    let is_unary_operand = parent
+        .as_ref()
+        .is_some_and(|parent| RUnaryExpression::can_cast(parent.kind()));
+    let is_tight_binary_operand = parent
+        .and_then(RBinaryExpression::cast)
+        .is_some_and(|binary| {
+            binary.operator().is_ok_and(|operator| {
+                matches!(
+                    operator.kind(),
+                    RSyntaxKind::EXPONENTIATE
+                        | RSyntaxKind::COLON
+                        | RSyntaxKind::SPECIAL
+                        | RSyntaxKind::PIPE
+                )
+            })
+        });
+    if is_unary_operand || is_tight_binary_operand {
+        format!("({fix})")
+    } else {
+        fix
+    }
+}
+
+/// Return the text of `expr`, with parentheses if it can't be an operand of
+/// `%||%` as is.
+fn operand(expr: &AnyRExpression) -> String {
+    let needs_parentheses = match expr {
+        AnyRExpression::RBinaryExpression(binary) => !binary.operator().is_ok_and(|operator| {
+            matches!(
+                operator.kind(),
+                RSyntaxKind::EXPONENTIATE | RSyntaxKind::COLON
+            )
+        }),
+        AnyRExpression::RUnaryExpression(unary) => !unary.operator().is_ok_and(|operator| {
+            matches!(operator.kind(), RSyntaxKind::MINUS | RSyntaxKind::PLUS)
+        }),
+        AnyRExpression::RFunctionDefinition(_)
+        | AnyRExpression::RIfStatement(_)
+        | AnyRExpression::RForStatement(_)
+        | AnyRExpression::RWhileStatement(_)
+        | AnyRExpression::RRepeatStatement(_) => true,
+        _ => false,
+    };
+    if needs_parentheses {
+        format!("({})", expr.to_trimmed_string())
+    } else {
+        expr.to_trimmed_string()
+    }
 }

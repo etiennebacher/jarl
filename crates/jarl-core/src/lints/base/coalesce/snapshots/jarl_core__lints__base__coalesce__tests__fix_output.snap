@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/coalesce/mod.rs
-expression: "get_fixed_text(vec![\"if (is.null(x)) y else x\",\n\"if (is.null(x)) { y } else x\", \"if (is.null(x)) y else { x }\",\n\"if (is.null(x)) { y } else { x }\", \"if (is.null(x[1])) y else x[1]\",\n\"if (is.null(foo(x))) y else foo(x)\", \"if (!is.null(x)) x else y\",\n\"if (!is.null(x)) { x } else y\", \"if (!is.null(x)) x else { y }\",\n\"if (!is.null(x)) { x } else { y }\", \"if (!is.null(x[1])) x[1] else y\",\n\"if (!is.null(foo(x))) foo(x) else y\",\n\"if (is.null(x)) {\\n  y <- 1\\n  y\\n} else x\",\n\"if (is.null(x)) {\\n  y <- 1\\n  y\\n} else {\\n  x\\n}\",], \"coalesce\", version)"
+expression: "get_fixed_text(vec![\"if (is.null(x)) y else x\",\n\"if (is.null(x)) { y } else x\", \"if (is.null(x)) y else { x }\",\n\"if (is.null(x)) { y } else { x }\", \"if (is.null(x[1])) y else x[1]\",\n\"if (is.null(foo(x))) y else foo(x)\", \"if (!is.null(x)) x else y\",\n\"if (!is.null(x)) { x } else y\", \"if (!is.null(x)) x else { y }\",\n\"if (!is.null(x)) { x } else { y }\", \"if (!is.null(x[1])) x[1] else y\",\n\"if (!is.null(foo(x))) foo(x) else y\",\n\"if (is.null(x)) {\\n  y <- 1\\n  y\\n} else x\",\n\"if (is.null(x)) {\\n  y <- 1\\n  y\\n} else {\\n  x\\n}\",\n\"if (is.null(x)) a + b else x\", \"if (is.null(x)) a == b else x\",\n\"if (is.null(x)) y <- 1 else x\", \"if (is.null(x)) a |> f() else x\",\n\"if (is.null(x)) a %in% b else x\", \"if (is.null(x)) !a else x\",\n\"if (is.null(x)) function(z) z else x\", \"if (is.null(a + b)) y else a + b\",\n\"if (!is.null(a$b)) a$b else -1\", \"if (is.null(x)) a:b else x\",\n\"-if (is.null(x)) y else x\", \"a ^ if (is.null(x)) y else x\",\n\"z <- if (is.null(x)) y else x\", \"a + if (is.null(x)) y else x\",], \"coalesce\",\nversion)"
 ---
 OLD:
 ====
@@ -115,3 +115,101 @@ if (is.null(x)) {
 } else {
   x
 }
+
+OLD:
+====
+if (is.null(x)) a + b else x
+NEW:
+====
+x %||% (a + b)
+
+OLD:
+====
+if (is.null(x)) a == b else x
+NEW:
+====
+x %||% (a == b)
+
+OLD:
+====
+if (is.null(x)) y <- 1 else x
+NEW:
+====
+x %||% (y <- 1)
+
+OLD:
+====
+if (is.null(x)) a |> f() else x
+NEW:
+====
+x %||% (a |> f())
+
+OLD:
+====
+if (is.null(x)) a %in% b else x
+NEW:
+====
+x %||% (a %in% b)
+
+OLD:
+====
+if (is.null(x)) !a else x
+NEW:
+====
+x %||% (!a)
+
+OLD:
+====
+if (is.null(x)) function(z) z else x
+NEW:
+====
+x %||% (function(z) z)
+
+OLD:
+====
+if (is.null(a + b)) y else a + b
+NEW:
+====
+(a + b) %||% y
+
+OLD:
+====
+if (!is.null(a$b)) a$b else -1
+NEW:
+====
+a$b %||% -1
+
+OLD:
+====
+if (is.null(x)) a:b else x
+NEW:
+====
+x %||% a:b
+
+OLD:
+====
+-if (is.null(x)) y else x
+NEW:
+====
+-(x %||% y)
+
+OLD:
+====
+a ^ if (is.null(x)) y else x
+NEW:
+====
+a ^ (x %||% y)
+
+OLD:
+====
+z <- if (is.null(x)) y else x
+NEW:
+====
+z <- x %||% y
+
+OLD:
+====
+a + if (is.null(x)) y else x
+NEW:
+====
+a + x %||% y
