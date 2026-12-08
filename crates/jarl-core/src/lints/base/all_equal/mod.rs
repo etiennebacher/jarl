@@ -9,10 +9,6 @@ mod tests {
         format_diagnostics(code, "all_equal", None)
     }
 
-    fn snapshot_fix(code: &str) -> String {
-        get_unsafe_fixed_text(vec![code], "all_equal", None)
-    }
-
     #[test]
     fn test_no_lint_all_equal() {
         for code in [
@@ -106,10 +102,6 @@ mod tests {
           = help: Use `!isTRUE(all.equal())` to check for differences.
         Found 1 error.
         ");
-    }
-
-    #[test]
-    fn test_lint_all_equal_logical_operands() {
         assert_snapshot!(snapshot_lint("if ((all.equal(a, b))) 1"), @"
         warning: all_equal
          --> <test>:1:6
@@ -190,10 +182,6 @@ mod tests {
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
         ");
-    }
-
-    #[test]
-    fn test_lint_all_equal_is_false() {
         assert_snapshot!(snapshot_lint("isFALSE(x = all.equal(a, b))"), @"
         warning: all_equal
          --> <test>:1:1
@@ -237,193 +225,47 @@ mod tests {
     }
 
     #[test]
-    fn test_fix_all_equal_is_false() {
-        assert_snapshot!(snapshot_fix("a |> all.equal(b) |> isFALSE()"), @"
-        OLD:
-        ====
-        a |> all.equal(b) |> isFALSE()
-        NEW:
-        ====
-        !isTRUE(a |> all.equal(b))
-        ");
-        assert_snapshot!(snapshot_fix("base::isFALSE(base::all.equal(a, b))"), @"
-        OLD:
-        ====
-        base::isFALSE(base::all.equal(a, b))
-        NEW:
-        ====
-        !isTRUE(base::all.equal(a, b))
-        ");
-        assert_snapshot!(snapshot_fix("isFALSE(all.equal(\n  a,\n  b\n))"), @"
-        OLD:
-        ====
-        isFALSE(all.equal(
-          a,
-          b
-        ))
-        NEW:
-        ====
-        !isTRUE(all.equal(
-          a,
-          b
-        ))
-        ");
-        // `!` binds more loosely than `|>`, so keep the negation in parentheses.
-        assert_snapshot!(snapshot_fix("all.equal(a, b) |> isFALSE() |> as.integer()"), @"
-        OLD:
-        ====
-        all.equal(a, b) |> isFALSE() |> as.integer()
-        NEW:
-        ====
-        (!isTRUE(all.equal(a, b))) |> as.integer()
-        ");
-        assert_snapshot!(snapshot_fix("isFALSE(all.equal(a, b)) + 1"), @"
-        OLD:
-        ====
-        isFALSE(all.equal(a, b)) + 1
-        NEW:
-        ====
-        (!isTRUE(all.equal(a, b))) + 1
-        ");
-        assert_snapshot!(snapshot_fix("x <- isFALSE(all.equal(a, b)) && y"), @"
-        OLD:
-        ====
-        x <- isFALSE(all.equal(a, b)) && y
-        NEW:
-        ====
-        x <- !isTRUE(all.equal(a, b)) && y
-        ");
-    }
-
-    #[test]
     fn test_fix_all_equal() {
         assert_snapshot!(
-            snapshot_fix("if (all.equal(a, b, tolerance = 1e-3)) message('equal')"),
-            @"
-        OLD:
-        ====
-        if (all.equal(a, b, tolerance = 1e-3)) message('equal')
-        NEW:
-        ====
-        if (isTRUE(all.equal(a, b, tolerance = 1e-3))) message('equal')
-        "
+            "fix_output",
+            get_unsafe_fixed_text(
+                vec![
+                    "if (all.equal(a, b, tolerance = 1e-3)) message('equal')",
+                    "if (all.equal(a, b)) message('equal')",
+                    "!all.equal(a, b)",
+                    "while (all.equal(a, b)) message('equal')",
+                    "isFALSE(all.equal(a, b))",
+                    "if ((all.equal(a, b)) && x) 1",
+                    "if (a |> all.equal(b)) 1",
+                    "all.equal(a, b) |>\n  isFALSE()",
+                    "a |> all.equal(b) |> isFALSE()",
+                    "base::isFALSE(base::all.equal(a, b))",
+                    "isFALSE(all.equal(\n  a,\n  b\n))",
+                    // `!` binds more loosely than `|>` and `+`, so the negation
+                    // needs parentheses.
+                    "all.equal(a, b) |> isFALSE() |> as.integer()",
+                    "isFALSE(all.equal(a, b)) + 1",
+                    "x <- isFALSE(all.equal(a, b)) && y",
+                ],
+                "all_equal",
+                None,
+            )
         );
-        assert_snapshot!(snapshot_fix("if (all.equal(a, b)) message('equal')"), @"
-        OLD:
-        ====
-        if (all.equal(a, b)) message('equal')
-        NEW:
-        ====
-        if (isTRUE(all.equal(a, b))) message('equal')
-        ");
-        assert_snapshot!(snapshot_fix("!all.equal(a, b)"), @"
-        OLD:
-        ====
-        !all.equal(a, b)
-        NEW:
-        ====
-        !isTRUE(all.equal(a, b))
-        ");
-        assert_snapshot!(snapshot_fix("while (all.equal(a, b)) message('equal')"), @"
-        OLD:
-        ====
-        while (all.equal(a, b)) message('equal')
-        NEW:
-        ====
-        while (isTRUE(all.equal(a, b))) message('equal')
-        ");
-        assert_snapshot!(snapshot_fix("isFALSE(all.equal(a, b))"), @"
-        OLD:
-        ====
-        isFALSE(all.equal(a, b))
-        NEW:
-        ====
-        !isTRUE(all.equal(a, b))
-        ");
-        assert_snapshot!(snapshot_fix("if ((all.equal(a, b)) && x) 1"), @"
-        OLD:
-        ====
-        if ((all.equal(a, b)) && x) 1
-        NEW:
-        ====
-        if ((isTRUE(all.equal(a, b))) && x) 1
-        ");
-        assert_snapshot!(snapshot_fix("if (a |> all.equal(b)) 1"), @"
-        OLD:
-        ====
-        if (a |> all.equal(b)) 1
-        NEW:
-        ====
-        if (isTRUE(a |> all.equal(b))) 1
-        ");
-        assert_snapshot!(snapshot_fix("all.equal(a, b) |>\n  isFALSE()"), @"
-        OLD:
-        ====
-        all.equal(a, b) |>
-          isFALSE()
-        NEW:
-        ====
-        !isTRUE(all.equal(a, b))
-        ");
-    }
-
-    #[test]
-    fn test_fix_all_equal_with_comments() {
-        // Comments outside the replaced code are kept.
-        assert_snapshot!(snapshot_fix("if (\n  # A comment\n  all.equal(a, b)\n) message('equal')"), @"
-        OLD:
-        ====
-        if (
-          # A comment
-          all.equal(a, b)
-        ) message('equal')
-        NEW:
-        ====
-        if (
-          # A comment
-          isTRUE(all.equal(a, b))
-        ) message('equal')
-        ");
-        assert_snapshot!(snapshot_fix("# leading comment\nif (all.equal(a, b)) message('equal')"), @"
-        OLD:
-        ====
-        # leading comment
-        if (all.equal(a, b)) message('equal')
-        NEW:
-        ====
-        # leading comment
-        if (isTRUE(all.equal(a, b))) message('equal')
-        ");
-        assert_snapshot!(snapshot_fix("if (all.equal(a, b)) message('equal') # trailing comment"), @"
-        OLD:
-        ====
-        if (all.equal(a, b)) message('equal') # trailing comment
-        NEW:
-        ====
-        if (isTRUE(all.equal(a, b))) message('equal') # trailing comment
-        ");
-        assert_snapshot!(snapshot_fix("!# keep me\nall.equal(a, b)"), @"
-        OLD:
-        ====
-        !# keep me
-        all.equal(a, b)
-        NEW:
-        ====
-        !# keep me
-        isTRUE(all.equal(a, b))
-        ");
-        // No fix when the replaced code contains a comment.
-        assert_snapshot!(snapshot_fix("if (all.equal(a,\n# a comment\n b)) message('equal')"), @"
-        OLD:
-        ====
-        if (all.equal(a,
-        # a comment
-         b)) message('equal')
-        NEW:
-        ====
-        if (all.equal(a,
-        # a comment
-         b)) message('equal')
-        ");
+        // Comments outside the replaced code are kept. No fix when the
+        // replaced code contains a comment.
+        assert_snapshot!(
+            "fix_with_comments",
+            get_unsafe_fixed_text(
+                vec![
+                    "if (\n  # A comment\n  all.equal(a, b)\n) message('equal')",
+                    "# leading comment\nif (all.equal(a, b)) message('equal')",
+                    "if (all.equal(a, b)) message('equal') # trailing comment",
+                    "!# keep me\nall.equal(a, b)",
+                    "if (all.equal(a,\n# a comment\n b)) message('equal')",
+                ],
+                "all_equal",
+                None,
+            )
+        );
     }
 }
