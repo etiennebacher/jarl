@@ -1,0 +1,121 @@
+---
+source: crates/jarl-core/src/lints/base/pipe_call/mod.rs
+expression: "get_fixed_text(vec![\"x %>% sum %>% mean() %>% print\", \"x %T>% print\",\n\"x %<>% sort\", \"x %!>% summary\", \"x %>% `+`\", \"x %>% `some function`\",\n\"x %>% caf\\u{e9}\", \"x %>% .\", \"x %>% base::sum\", \"x %>% base:::sum\",\n\"x %>% fns$inner$max\", \"x %>% get_fns()$sum\", \"x %>% obj@fun\",\n\"x %>% fns$ # comment\n  sum\",\n\"# leading\nx %>% # before function\n  sum # trailing\",\n\"f(x %>% sum, y %>% mean)\",], \"pipe_call\", None,)"
+---
+OLD:
+====
+x %>% sum %>% mean() %>% print
+NEW:
+====
+x %>% sum() %>% mean() %>% print()
+
+OLD:
+====
+x %T>% print
+NEW:
+====
+x %T>% print()
+
+OLD:
+====
+x %<>% sort
+NEW:
+====
+x %<>% sort()
+
+OLD:
+====
+x %!>% summary
+NEW:
+====
+x %!>% summary()
+
+OLD:
+====
+x %>% `+`
+NEW:
+====
+x %>% `+`()
+
+OLD:
+====
+x %>% `some function`
+NEW:
+====
+x %>% `some function`()
+
+OLD:
+====
+x %>% café
+NEW:
+====
+x %>% café()
+
+OLD:
+====
+x %>% .
+NEW:
+====
+x %>% .()
+
+OLD:
+====
+x %>% base::sum
+NEW:
+====
+x %>% base::sum()
+
+OLD:
+====
+x %>% base:::sum
+NEW:
+====
+x %>% base:::sum()
+
+OLD:
+====
+x %>% fns$inner$max
+NEW:
+====
+x %>% fns$inner$max()
+
+OLD:
+====
+x %>% get_fns()$sum
+NEW:
+====
+x %>% get_fns()$sum()
+
+OLD:
+====
+x %>% obj@fun
+NEW:
+====
+x %>% obj@fun()
+
+OLD:
+====
+x %>% fns$ # comment
+  sum
+NEW:
+====
+x %>% fns$ # comment
+  sum
+
+OLD:
+====
+# leading
+x %>% # before function
+  sum # trailing
+NEW:
+====
+# leading
+x %>% # before function
+  sum() # trailing
+
+OLD:
+====
+f(x %>% sum, y %>% mean)
+NEW:
+====
+f(x %>% sum(), y %>% mean())
