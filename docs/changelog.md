@@ -44,6 +44,13 @@
 
 ### Bug fixes
 
+* `all_equal` now also reports `all.equal()` in parentheses, in operands of
+  `&&`, `||`, `&`, and `|`, at the end of a pipe, and in `isFALSE()` with a
+  named argument or a pipe, as in `a |> all.equal(b) |> isFALSE()`. Its fixes
+  no longer remove comments placed after `!`, keep namespaces and line breaks,
+  and add parentheses where `!` would change the meaning of the surrounding
+  code (#833, @Yousa-Mirage).
+
 * `undesirable_operator` no longer reports `:::` when it accesses the package
   the file belongs to, e.g. `mypkg:::fun()` in the tests of `mypkg` (#819).
 
@@ -85,6 +92,10 @@
   `NA`, which used to stop the analysis for the entire file (#816).
 
 * Improve robustness of `unused_function`, leading to fewer false negatives (#822).
+
+* `numeric_leading_zero` now also reports integer literals that start with `.`,
+  such as `.5e3L` and `.5L`, and its diagnostics show the suggested number
+  (#834, @Yousa-Mirage).
 
 ## 0.7.1
 
