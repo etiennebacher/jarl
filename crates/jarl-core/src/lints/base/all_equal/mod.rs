@@ -45,7 +45,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (all.equal(a, b, tolerance = 1e-3)) message('equal')
-          |     --------------------------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |     --------------------------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -56,7 +56,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (all.equal(a, b)) message('equal')
-          |     --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |     --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -66,7 +66,7 @@ mod tests {
          --> <test>:1:2
           |
         1 | !all.equal(a, b)
-          |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -76,7 +76,7 @@ mod tests {
          --> <test>:1:8
           |
         1 | while (all.equal(a, b)) message('equal')
-          |        --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |        --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -107,7 +107,7 @@ mod tests {
          --> <test>:1:6
           |
         1 | if ((all.equal(a, b))) 1
-          |      --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |      --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -117,7 +117,7 @@ mod tests {
          --> <test>:1:7
           |
         1 | if (!(all.equal(a, b))) 1
-          |       --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |       --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -127,7 +127,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (all.equal(a, b) && x) 1
-          |     --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |     --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -137,7 +137,7 @@ mod tests {
          --> <test>:1:10
           |
         1 | if (x || all.equal(a, b)) 1
-          |          --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |          --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -147,7 +147,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | all.equal(a, b) & x
-          | --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          | --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -157,7 +157,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | x | all.equal(a, b)
-          |     --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |     --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -167,7 +167,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (a |> all.equal(b)) 1
-          |     ----------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |     ----------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.
@@ -177,7 +177,7 @@ mod tests {
          --> <test>:1:10
           |
         1 | while (!(a %>% all.equal(b))) 1
-          |          ------------------ `all.equal()` returns a string, not `FALSE`, when the objects differ.
+          |          ------------------ When the objects differ, `all.equal()` will return a string, not `FALSE`.
           |
           = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
         Found 1 error.

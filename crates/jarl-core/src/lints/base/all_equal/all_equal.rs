@@ -85,7 +85,7 @@ pub fn all_equal(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
         let fix_content = format!("isTRUE({})", value.text_trimmed());
         (
             value,
-            "`all.equal()` returns a string, not `FALSE`, when the objects differ.",
+            "When the objects differ, `all.equal()` will return a string, not `FALSE`.",
             "Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.",
             fix_content,
         )

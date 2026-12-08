@@ -311,7 +311,7 @@ any(is.na(x))
      --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
       = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
@@ -350,7 +350,7 @@ any(is.na(x))
      --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
       = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
@@ -381,7 +381,7 @@ any(is.na(x))
      --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
       = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 
@@ -572,7 +572,7 @@ any(is.na(x))
      --> test.R:3:2
       |
     3 | !all.equal(x, y)
-      |  --------------- `all.equal()` returns a string, not `FALSE`, when the objects differ.
+      |  --------------- When the objects differ, `all.equal()` will return a string, not `FALSE`.
       |
       = help: Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed.
 

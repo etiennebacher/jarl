@@ -804,7 +804,7 @@ fn test_output_json_fix_safety() -> anyhow::Result<()> {
         {
           "message": {
             "name": "all_equal",
-            "body": "`all.equal()` returns a string, not `FALSE`, when the objects differ.",
+            "body": "When the objects differ, `all.equal()` will return a string, not `FALSE`.",
             "suggestion": "Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed."
           },
           "filename": "unsafe.R",
