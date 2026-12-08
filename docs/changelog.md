@@ -43,7 +43,9 @@
 
 ### Bug fixes
 
-* `all_equal` fixes no longer remove comments placed after `!` (@Yousa-Mirage).
+* `all_equal` now also reports `all.equal()` in parentheses, in operands of
+  `&&`, `||`, `&`, and `|`, and at the end of a pipe. Its fixes no longer remove
+  comments placed after `!` (@Yousa-Mirage).
 
 * `undesirable_operator` no longer reports `:::` when it accesses the package
   the file belongs to, e.g. `mypkg:::fun()` in the tests of `mypkg` (#819).

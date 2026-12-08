@@ -26,6 +26,12 @@ mod tests {
             "all.equal(a, b) |> isTRUE()",
             "all.equal(a, b) |> mean() |> isTRUE()",
             "x |> isFALSE()",
+            "if (isTRUE(all.equal(a, b)) && x) 1",
+            "x <- all.equal(a, b) |> isTRUE()",
+            // `stopifnot()` reports the differences found by `all.equal()`.
+            "stopifnot(all.equal(a, b))",
+            // `!!` is usually rlang injection.
+            "!!all.equal(a, b)",
         ] {
             expect_no_lint(code, "all_equal", None);
         }
@@ -100,6 +106,90 @@ mod tests {
     }
 
     #[test]
+    fn test_lint_all_equal_logical_operands() {
+        assert_snapshot!(snapshot_lint("if ((all.equal(a, b))) 1"), @"
+        warning: all_equal
+         --> <test>:1:6
+          |
+        1 | if ((all.equal(a, b))) 1
+          |      --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (!(all.equal(a, b))) 1"), @"
+        warning: all_equal
+         --> <test>:1:7
+          |
+        1 | if (!(all.equal(a, b))) 1
+          |       --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (all.equal(a, b) && x) 1"), @"
+        warning: all_equal
+         --> <test>:1:5
+          |
+        1 | if (all.equal(a, b) && x) 1
+          |     --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (x || all.equal(a, b)) 1"), @"
+        warning: all_equal
+         --> <test>:1:10
+          |
+        1 | if (x || all.equal(a, b)) 1
+          |          --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("all.equal(a, b) & x"), @"
+        warning: all_equal
+         --> <test>:1:1
+          |
+        1 | all.equal(a, b) & x
+          | --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x | all.equal(a, b)"), @"
+        warning: all_equal
+         --> <test>:1:5
+          |
+        1 | x | all.equal(a, b)
+          |     --------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (a |> all.equal(b)) 1"), @"
+        warning: all_equal
+         --> <test>:1:5
+          |
+        1 | if (a |> all.equal(b)) 1
+          |     ----------------- If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("while (!(a %>% all.equal(b))) 1"), @"
+        warning: all_equal
+         --> <test>:1:10
+          |
+        1 | while (!(a %>% all.equal(b))) 1
+          |          ------------------ If `all.equal()` is false, it will return a string and not `FALSE`.
+          |
+          = help: Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
     fn test_fix_all_equal() {
         assert_snapshot!(
             snapshot_fix("if (all.equal(a, b, tolerance = 1e-3)) message('equal')"),
@@ -143,6 +233,22 @@ mod tests {
         NEW:
         ====
         !isTRUE(all.equal(a, b))
+        ");
+        assert_snapshot!(snapshot_fix("if ((all.equal(a, b)) && x) 1"), @"
+        OLD:
+        ====
+        if ((all.equal(a, b)) && x) 1
+        NEW:
+        ====
+        if ((isTRUE(all.equal(a, b))) && x) 1
+        ");
+        assert_snapshot!(snapshot_fix("if (a |> all.equal(b)) 1"), @"
+        OLD:
+        ====
+        if (a |> all.equal(b)) 1
+        NEW:
+        ====
+        if (isTRUE(a |> all.equal(b))) 1
         ");
         assert_snapshot!(snapshot_fix("all.equal(a, b) |>\n  isFALSE()"), @"
         OLD:
