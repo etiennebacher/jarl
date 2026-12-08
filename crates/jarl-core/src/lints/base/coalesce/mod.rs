@@ -11,24 +11,31 @@ mod tests {
 
     #[test]
     fn test_no_lint_coalesce() {
-        let version = Some("4.4");
-
-        expect_no_lint("if (is.null(x)) y", "coalesce", version);
-        expect_no_lint("if (!is.null(x)) y", "coalesce", version);
-        expect_no_lint("if (!is.null(x)) x", "coalesce", version);
-        expect_no_lint("if (is.null(x)) x", "coalesce", version);
-        expect_no_lint("c(if (!is.null(E)) E)", "coalesce", version);
-        expect_no_lint("if (is.null(x)) y else z", "coalesce", version);
-        expect_no_lint("if (!is.null(x)) x[1] else y", "coalesce", version);
-        expect_no_lint("if (is.null(x[1])) y else x[2]", "coalesce", version);
-        expect_no_lint("if (is.null(x)) y else {x ; z}", "coalesce", version);
-        expect_no_lint("if (is.null(x)) y else {x \n z}", "coalesce", version);
-        expect_no_lint("if (!is.null(x)) {x ; z} else y", "coalesce", version);
-        expect_no_lint("if (!is.null(x)) {x \n z} else y", "coalesce", version);
-        expect_no_lint("if (is.null(s <- foo())) y else x", "coalesce", version);
-        expect_no_lint("if (!is.null(s <- foo())) x else y", "coalesce", version);
-        expect_no_lint("if (pkg::is.null(x)) y else x", "coalesce", version);
-        expect_no_lint("if (!!is.null(x)) x else y", "coalesce", version);
+        for code in [
+            "if (is.null(x)) y",
+            "if (!is.null(x)) y",
+            "if (!is.null(x)) x",
+            "if (is.null(x)) x",
+            "c(if (!is.null(E)) E)",
+            "if (is.null(x)) y else z",
+            "if (!is.null(x)) x[1] else y",
+            "if (is.null(x[1])) y else x[2]",
+            "if (is.null(x)) y else {x ; z}",
+            "if (is.null(x)) y else {x \n z}",
+            "if (!is.null(x)) {x ; z} else y",
+            "if (!is.null(x)) {x \n z} else y",
+            "if (is.null(x)) y else {}",
+            "if (is.null(s <- foo())) y else x",
+            "if (!is.null(s <- foo())) x else y",
+            "if (is.null(x, y)) y else x",
+            "if (is.null()) y else x",
+            "if (pkg::is.null(x)) y else x",
+            "if (!!is.null(x)) x else y",
+            "if (-is.null(x)) y else x",
+            "if (isTRUE(x)) y else x",
+        ] {
+            expect_no_lint(code, "coalesce", Some("4.4"));
+        }
 
         // `%||%` doesn't exist in this version
         expect_no_lint("if (is.null(x)) y else x", "coalesce", Some("4.3"));
@@ -36,13 +43,7 @@ mod tests {
 
     #[test]
     fn test_lint_coalesce() {
-        let version = Some("4.4");
-
-        assert_snapshot!(
-
-            snapshot_lint("if (is.null(x)) y else x"),
-
-            @"
+        assert_snapshot!(snapshot_lint("if (is.null(x)) y else x"), @"
         warning: coalesce
          --> <test>:1:1
           |
@@ -51,11 +52,8 @@ mod tests {
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (is.null(x)) { y } else x"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("if (is.null(x)) { y } else x"), @"
         warning: coalesce
          --> <test>:1:1
           |
@@ -64,11 +62,8 @@ mod tests {
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (is.null(x)) y else { x }"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("if (is.null(x)) y else { x }"), @"
         warning: coalesce
          --> <test>:1:1
           |
@@ -77,24 +72,8 @@ mod tests {
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (is.null(x)) { y } else { x }"),
-            @"
-        warning: coalesce
-         --> <test>:1:1
-          |
-        1 | if (is.null(x)) { y } else { x }
-          | -------------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
-          |
-          = help: Use `x %||% y` instead.
-        Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (is.null(x[1])) y else x[1]"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("if (is.null(x[1])) y else x[1]"), @"
         warning: coalesce
          --> <test>:1:1
           |
@@ -103,24 +82,8 @@ mod tests {
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (is.null(foo(x))) y else foo(x)"),
-            @"
-        warning: coalesce
-         --> <test>:1:1
-          |
-        1 | if (is.null(foo(x))) y else foo(x)
-          | ---------------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
-          |
-          = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
-        Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (!is.null(x)) x else y"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("if (!is.null(x)) x else y"), @"
         warning: coalesce
          --> <test>:1:1
           |
@@ -129,37 +92,8 @@ mod tests {
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (!is.null(x)) { x } else y"),
-            @"
-        warning: coalesce
-         --> <test>:1:1
-          |
-        1 | if (!is.null(x)) { x } else y
-          | ----------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
-          |
-          = help: Use `x %||% y` instead.
-        Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (!is.null(x)) x else { y }"),
-            @"
-        warning: coalesce
-         --> <test>:1:1
-          |
-        1 | if (!is.null(x)) x else { y }
-          | ----------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
-          |
-          = help: Use `x %||% y` instead.
-        Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (!is.null(x)) { x } else { y }"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("if (!is.null(x)) { x } else { y }"), @"
         warning: coalesce
          --> <test>:1:1
           |
@@ -168,35 +102,123 @@ mod tests {
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (!is.null(x[1])) x[1] else y"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("if ((is.null(x))) y else x"), @"
         warning: coalesce
          --> <test>:1:1
           |
-        1 | if (!is.null(x[1])) x[1] else y
-          | ------------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
+        1 | if ((is.null(x))) y else x
+          | -------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("if (!is.null(foo(x))) foo(x) else y"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("if (!(is.null(x))) x else y"), @"
         warning: coalesce
          --> <test>:1:1
           |
-        1 | if (!is.null(foo(x))) foo(x) else y
+        1 | if (!(is.null(x))) x else y
+          | --------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (base::is.null(x)) y else x"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (base::is.null(x)) y else x
+          | ------------------------------ `if (is.null(x)) y else x` can be written with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (is.null(s <- foo(x))) y else s"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(s <- foo(x))) y else s
+          | ---------------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (is.null(x)) NULL else x"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(x)) NULL else x
+          | --------------------------- `if (is.null(x)) NULL else x` always returns `x`.
+          |
+          = help: Use `x` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (!is.null(x)) x else NULL"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (!is.null(x)) x else NULL
+          | ---------------------------- `if (!is.null(x)) x else NULL` always returns `x`.
+          |
+          = help: Use `x` instead.
+        Found 1 error.
+        ");
+        // No fix: the default has several expressions.
+        assert_snapshot!(snapshot_lint("if (is.null(x)) { y <- 1; y } else x"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(x)) { y <- 1; y } else x
+          | ------------------------------------ `if (is.null(x)) y else x` can be written with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (is.null(x)) {} else x"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(x)) {} else x
+          | ------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
+        // No fix: `%||%` evaluates `x` once instead of twice.
+        assert_snapshot!(snapshot_lint("if (is.null(foo(x))) y else foo(x)"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(foo(x))) y else foo(x)
+          | ---------------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
+          |
+          = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (!is.null(x[f()])) x[f()] else y"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (!is.null(x[f()])) x[f()] else y
           | ----------------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
           |
           = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
         Found 1 error.
-        "
-        );
+        ");
+        assert_snapshot!(snapshot_lint("if (is.null(foo(x))) NULL else foo(x)"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(foo(x))) NULL else foo(x)
+          | ------------------------------------- `if (is.null(x)) NULL else x` always returns `x`.
+          |
+          = help: Use `x` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
+        Found 1 error.
+        ");
+    }
 
+    #[test]
+    fn test_fix_coalesce() {
         assert_snapshot!(
             "fix_output",
             get_fixed_text(
@@ -206,15 +228,24 @@ mod tests {
                     "if (is.null(x)) y else { x }",
                     "if (is.null(x)) { y } else { x }",
                     "if (is.null(x[1])) y else x[1]",
-                    "if (is.null(foo(x))) y else foo(x)",
                     "if (!is.null(x)) x else y",
                     "if (!is.null(x)) { x } else y",
                     "if (!is.null(x)) x else { y }",
                     "if (!is.null(x)) { x } else { y }",
                     "if (!is.null(x[1])) x[1] else y",
-                    "if (!is.null(foo(x))) foo(x) else y",
-                    "if (is.null(x)) {\n  y <- 1\n  y\n} else x",
-                    "if (is.null(x)) {\n  y <- 1\n  y\n} else {\n  x\n}",
+                    "if (is.null(x)) {\n  foo(\n    y\n  )\n} else {\n  x\n}",
+                    // Parentheses, `base::`, and assignments in `is.null()`.
+                    "if ((is.null(x))) y else x",
+                    "if (!(is.null(x))) x else y",
+                    "if (base::is.null(x)) y else x",
+                    "if (is.null(s <- foo(x))) y else s",
+                    "if (!is.null(foo(x) -> s)) s else y",
+                    // `x %||% NULL` is `x`.
+                    "if (is.null(x)) NULL else x",
+                    "if (!is.null(x)) x else { NULL }",
+                    "if (is.null(s <- foo(x))) NULL else s",
+                    "z <- if (is.null(a + b)) NULL else a + b",
+                    "z - if (is.null(a + b)) NULL else a + b",
                     // `%||%` binds more tightly than most operators.
                     "if (is.null(x)) a + b else x",
                     "if (is.null(x)) a == b else x",
@@ -230,30 +261,18 @@ mod tests {
                     "a ^ if (is.null(x)) y else x",
                     "z <- if (is.null(x)) y else x",
                     "a + if (is.null(x)) y else x",
-                    // Parentheses, `base::`, and assignments in `is.null()`.
-                    "if ((is.null(x))) y else x",
-                    "if (!(is.null(x))) x else y",
-                    "if (base::is.null(x)) y else x",
-                    "if (is.null(s <- foo(x))) y else s",
-                    "if (!is.null(foo(x) -> s)) s else y",
-                    // `x %||% NULL` is `x`.
-                    "if (is.null(x)) NULL else x",
-                    "if (!is.null(x)) x else { NULL }",
-                    "if (is.null(s <- foo(x))) NULL else s",
-                    "z <- if (is.null(a + b)) NULL else a + b",
-                    "z - if (is.null(a + b)) NULL else a + b",
+                    // No fix.
+                    "if (is.null(foo(x))) y else foo(x)",
+                    "if (is.null(x)) {\n  y <- 1\n  y\n} else x",
                 ],
                 "coalesce",
-                version
+                Some("4.4")
             )
         );
-    }
-
-    #[test]
-    fn test_coalesce_with_comments_no_fix() {
-        // Should detect lint but skip fix when comments are present to avoid destroying them
+        // Comments outside the `if` statement are kept. No fix when it
+        // contains a comment.
         assert_snapshot!(
-            "no_fix_with_comments",
+            "fix_with_comments",
             get_fixed_text(
                 vec![
                     "# leading comment\nif (is.null(x)) {\n  y\n} else x",
@@ -261,7 +280,7 @@ mod tests {
                     "if (is.null(x)) {\n  y\n} else x # trailing comment",
                 ],
                 "coalesce",
-                Some("4.5")
+                Some("4.4")
             )
         );
     }
