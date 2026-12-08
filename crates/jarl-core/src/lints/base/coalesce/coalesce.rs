@@ -80,6 +80,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
     let mut msg = "".to_string();
     let mut fix_content = "".to_string();
     let mut skip_fix = false;
+    let mut help = "Use `x %||% y` instead.";
 
     // Check if consequence or alternative have multiple expressions
     let consequence_has_multiple = has_multiple_expressions(&consequence);
@@ -112,6 +113,16 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         }
 
         let fn_body = fn_body.first().unwrap();
+        // `%||%` evaluates `x` once instead of twice, which may change the
+        // behavior of calls with side effects.
+        if fn_body
+            .syntax()
+            .descendants()
+            .any(|node| RCall::can_cast(node.kind()))
+        {
+            skip_fix = true;
+            help = "Use `x %||% y` instead. Note that `%||%` evaluates `x` only once.";
+        }
         let alternative = extract_single_expression(&alternative);
         let consequence = extract_single_expression(&consequence);
 
@@ -159,6 +170,16 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         }
 
         let fn_body = fn_body.first().unwrap();
+        // `%||%` evaluates `x` once instead of twice, which may change the
+        // behavior of calls with side effects.
+        if fn_body
+            .syntax()
+            .descendants()
+            .any(|node| RCall::can_cast(node.kind()))
+        {
+            skip_fix = true;
+            help = "Use `x %||% y` instead. Note that `%||%` evaluates `x` only once.";
+        }
         let consequence = extract_single_expression(&consequence);
         let alternative = extract_single_expression(&alternative);
 
@@ -182,11 +203,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
 
     let range = ast.syntax().text_trimmed_range();
     let diagnostic = Diagnostic::new(
-        ViolationData::new(
-            Rule::Coalesce,
-            msg,
-            Some("Use `x %||% y` instead.".to_string()),
-        ),
+        ViolationData::new(Rule::Coalesce, msg, Some(help.to_string())),
         range,
         Fix::new(
             range,

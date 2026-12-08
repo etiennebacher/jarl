@@ -42,7 +42,7 @@ OLD:
 if (is.null(foo(x))) y else foo(x)
 NEW:
 ====
-foo(x) %||% y
+if (is.null(foo(x))) y else foo(x)
 
 OLD:
 ====
@@ -84,7 +84,7 @@ OLD:
 if (!is.null(foo(x))) foo(x) else y
 NEW:
 ====
-foo(x) %||% y
+if (!is.null(foo(x))) foo(x) else y
 
 OLD:
 ====
