@@ -234,6 +234,12 @@ mod tests {
                     "if (!is.null(x)) { x } else { y }",
                     "if (!is.null(x[1])) x[1] else y",
                     "if (is.null(x)) {\n  foo(\n    y\n  )\n} else {\n  x\n}",
+                    // A default on its own lines is dedented.
+                    "if (!is.null(x)) x else {\n  foo(\n    y\n  )\n}",
+                    "z <- if (is.null(x)) {\n  foo(\n    y\n  )\n} else x",
+                    "f <- function() {\n  if (is.null(x)) {\n    foo(\n      y\n    )\n  } else x\n}",
+                    "if (is.null(x)) { foo(\n  y\n) } else x",
+                    "if (is.null(x)) {\n  paste(\n    'a\n    b'\n  )\n} else x",
                     // Parentheses, `base::`, and assignments in `is.null()`.
                     "if ((is.null(x))) y else x",
                     "if (!(is.null(x))) x else y",

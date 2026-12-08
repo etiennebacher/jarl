@@ -120,7 +120,11 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         Some(parenthesize_if(wrap, tested.to_trimmed_string()))
     } else {
         default.map(|default| {
-            let fix = format!("{} %||% {}", operand(&tested), operand(&default));
+            let default_text = parenthesize_if(
+                needs_parentheses(&default),
+                dedented_default(ast.syntax(), &default),
+            );
+            let fix = format!("{} %||% {default_text}", operand(&tested));
             // Add parentheses when the `if` statement is an operand of an
             // operator that binds at least as tightly as `%||%`: unary
             // operators, `^`, `:`, `%%` operators, and `|>`.
@@ -205,6 +209,63 @@ fn assignment_target(expr: &AnyRExpression) -> anyhow::Result<Option<AnyRExpress
         RSyntaxKind::ASSIGN_RIGHT | RSyntaxKind::SUPER_ASSIGN_RIGHT => Some(binary.right()?),
         _ => None,
     })
+}
+
+/// Return the text of `default` for the fix. A default on its own lines, as
+/// in `if (is.null(x)) {\n  f(\n    y\n  )\n} else x`, is indented more than
+/// the `if` statement, so remove this extra indentation from its lines.
+fn dedented_default(if_statement: &RSyntaxNode, default: &AnyRExpression) -> String {
+    let text = default.to_trimmed_string();
+    if contains_multiline_string(default) {
+        return text;
+    }
+    let (Some(default_prefix), Some(if_prefix)) =
+        (line_prefix(default.syntax()), line_prefix(if_statement))
+    else {
+        return text;
+    };
+
+    // Only dedent a default that starts its line, and remove the indentation
+    // it has in addition to the line of the `if` statement.
+    let if_indentation = &if_prefix[..if_prefix.len() - if_prefix.trim_start().len()];
+    let Some(extra) = default_prefix.strip_prefix(if_indentation) else {
+        return text;
+    };
+    if extra.is_empty() || !extra.trim().is_empty() {
+        return text;
+    }
+
+    let Some((first_line, other_lines)) = text.split_once('\n') else {
+        return text;
+    };
+    let mut dedented = first_line.to_string();
+    for line in other_lines.split('\n') {
+        let line = match line.strip_prefix(extra) {
+            Some(line) => line,
+            None if line.trim().is_empty() => "",
+            None => return text,
+        };
+        dedented.push('\n');
+        dedented.push_str(line);
+    }
+    dedented
+}
+
+/// Return the text between the start of the line and `node`.
+fn line_prefix(node: &RSyntaxNode) -> Option<String> {
+    let source = node.ancestors().last()?.to_string();
+    let start = usize::from(node.text_trimmed_range().start());
+    let before = source.get(..start)?;
+    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+    Some(before[line_start..].to_string())
+}
+
+/// Check whether `expr` contains a string over several lines, whose content
+/// would change if its lines were dedented.
+fn contains_multiline_string(expr: &AnyRExpression) -> bool {
+    expr.syntax()
+        .descendants()
+        .any(|node| RStringValue::can_cast(node.kind()) && node.text_trimmed().contains_char('\n'))
 }
 
 fn parenthesize_if(condition: bool, text: String) -> String {
