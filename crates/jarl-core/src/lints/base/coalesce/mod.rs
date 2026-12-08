@@ -114,7 +114,7 @@ mod tests {
         1 | if (is.null(foo(x))) y else foo(x)
           | ---------------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
           |
-          = help: Use `x %||% y` instead. There is no automatic fix because `%||%` evaluates `x` only once.
+          = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
         Found 1 error.
         "
         );
@@ -192,7 +192,7 @@ mod tests {
         1 | if (!is.null(foo(x))) foo(x) else y
           | ----------------------------------- `if (!is.null(x)) x else y` can be written with `%||%`.
           |
-          = help: Use `x %||% y` instead. There is no automatic fix because `%||%` evaluates `x` only once.
+          = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
         Found 1 error.
         "
         );

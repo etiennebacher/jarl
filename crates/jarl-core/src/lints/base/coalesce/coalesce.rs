@@ -84,36 +84,33 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
 
     let default = single_expression(&default);
     let null_default = matches!(default, Some(AnyRExpression::RNullExpression(_)));
-    let (msg, mut help) = match (negated, null_default) {
-        (false, false) => (
-            "`if (is.null(x)) y else x` can be written with `%||%`.",
-            "Use `x %||% y` instead.",
-        ),
-        (true, false) => (
-            "`if (!is.null(x)) x else y` can be written with `%||%`.",
-            "Use `x %||% y` instead.",
-        ),
-        (false, true) => (
-            "`if (is.null(x)) NULL else x` always returns `x`.",
-            "Use `x` instead.",
-        ),
-        (true, true) => (
-            "`if (!is.null(x)) x else NULL` always returns `x`.",
-            "Use `x` instead.",
-        ),
+    let pattern = match (negated, null_default) {
+        (false, false) => "if (is.null(x)) y else x",
+        (true, false) => "if (!is.null(x)) x else y",
+        (false, true) => "if (is.null(x)) NULL else x",
+        (true, true) => "if (!is.null(x)) x else NULL",
     };
+    let (msg, suggestion) = if null_default {
+        (format!("`{pattern}` always returns `x`."), "x")
+    } else {
+        (
+            format!("`{pattern}` can be written with `%||%`."),
+            "x %||% y",
+        )
+    };
+    let mut help = format!("Use `{suggestion}` instead.");
 
-    // `%||%` evaluates `x` once instead of twice, which may change the
-    // behavior of calls with side effects. A default with several
-    // expressions can't be moved either.
+    // The `if` statement evaluates `x` twice, which matters for calls with
+    // side effects. A default with several expressions can't be moved either.
     let fix_content = if value
         .syntax()
         .descendants()
         .any(|node| RCall::can_cast(node.kind()))
     {
-        help = "Use `x %||% y` instead. There is no automatic fix because `%||%` evaluates `x` only once.";
+        help.push_str(" There is no automatic fix because the `if` statement evaluates `x` twice.");
         None
     } else if null_default {
+        // Keep parentheses around an assignment so the value is still printed.
         let wrap = assigned.is_some() || (needs_parentheses(&tested) && is_operand(ast.syntax()));
         Some(parenthesize_if(wrap, tested.to_trimmed_string()))
     } else {
@@ -122,32 +119,24 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
             // Add parentheses when the `if` statement is an operand of an
             // operator that binds at least as tightly as `%||%`: unary
             // operators, `^`, `:`, `%%` operators, and `|>`.
-            let parent = ast.syntax().parent();
-            let is_unary_operand = parent
-                .as_ref()
-                .is_some_and(|parent| RUnaryExpression::can_cast(parent.kind()));
-            let is_tight_binary_operand =
-                parent
-                    .and_then(RBinaryExpression::cast)
-                    .is_some_and(|binary| {
-                        binary.operator().is_ok_and(|operator| {
-                            matches!(
-                                operator.kind(),
-                                RSyntaxKind::EXPONENTIATE
-                                    | RSyntaxKind::COLON
-                                    | RSyntaxKind::SPECIAL
-                                    | RSyntaxKind::PIPE
-                            )
-                        })
-                    });
-            parenthesize_if(is_unary_operand || is_tight_binary_operand, fix)
+            let wrap = parent_operator(ast.syntax()).is_some_and(|(kind, unary)| {
+                unary
+                    || matches!(
+                        kind,
+                        RSyntaxKind::EXPONENTIATE
+                            | RSyntaxKind::COLON
+                            | RSyntaxKind::SPECIAL
+                            | RSyntaxKind::PIPE
+                    )
+            });
+            parenthesize_if(wrap, fix)
         })
     };
 
     let range = ast.syntax().text_trimmed_range();
     let skip_fix = fix_content.is_none() || node_contains_comments(ast.syntax());
     Ok(Some(Diagnostic::new(
-        ViolationData::new(Rule::Coalesce, msg.to_string(), Some(help.to_string())),
+        ViolationData::new(Rule::Coalesce, msg, Some(help)),
         range,
         Fix::new(range, fix_content.unwrap_or_default(), skip_fix),
     )))
@@ -245,21 +234,26 @@ fn needs_parentheses(expr: &AnyRExpression) -> bool {
     }
 }
 
-/// Check whether `node` is an operand of a unary or binary operator, other
-/// than the value of an assignment.
-fn is_operand(node: &RSyntaxNode) -> bool {
-    let Some(parent) = node.parent() else {
-        return false;
-    };
-    if RUnaryExpression::can_cast(parent.kind()) {
-        return true;
+/// Return the operator that takes `node` as an operand, and whether it is a
+/// unary operator.
+fn parent_operator(node: &RSyntaxNode) -> Option<(RSyntaxKind, bool)> {
+    let parent = node.parent()?;
+    if let Some(unary) = RUnaryExpression::cast_ref(&parent) {
+        return Some((unary.operator().ok()?.kind(), true));
     }
-    RBinaryExpression::cast(parent).is_some_and(|binary| {
-        !binary.operator().is_ok_and(|operator| {
-            matches!(
-                operator.kind(),
-                RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
-            )
-        })
+    Some((
+        RBinaryExpression::cast(parent)?.operator().ok()?.kind(),
+        false,
+    ))
+}
+
+/// Check whether `node` is an operand of an operator, other than the value of
+/// an assignment.
+fn is_operand(node: &RSyntaxNode) -> bool {
+    parent_operator(node).is_some_and(|(kind, _)| {
+        !matches!(
+            kind,
+            RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
+        )
     })
 }
