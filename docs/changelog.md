@@ -85,6 +85,10 @@
 
 * Improve robustness of `unused_function`, leading to fewer false negatives (#822).
 
+* `numeric_leading_zero` now also reports integer literals that start with `.`,
+  such as `.5e3L` and `.5L`, and its diagnostics show the suggested number
+  (#834, @Yousa-Mirage).
+
 * `coalesce` fixes now add parentheses where needed, e.g.
   `if (is.null(x)) a + b else x` becomes `x %||% (a + b)` instead of
   `x %||% a + b`. There is no fix anymore when `x` contains a function call,
