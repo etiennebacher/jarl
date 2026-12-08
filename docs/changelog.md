@@ -85,6 +85,11 @@
 
 * Improve robustness of `unused_function`, leading to fewer false negatives (#822).
 
+* `coalesce` fixes now add parentheses where needed, e.g.
+  `if (is.null(x)) a + b else x` becomes `x %||% (a + b)` instead of
+  `x %||% a + b`. There is no fix anymore when `x` contains a function call,
+  because `%||%` evaluates `x` once instead of twice (#835, @Yousa-Mirage).
+
 ## 0.7.1
 
 This release doesn't contain any change compared to the 0.7.0 release found on Github.
