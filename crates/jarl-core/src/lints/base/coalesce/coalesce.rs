@@ -10,41 +10,31 @@ use biome_rowan::{AstNode, AstSeparatedList};
 ///
 /// ## What it does
 ///
-/// Checks for usage of `if (is.null(x)) y else x` or
-/// `if (!is.null(x)) x else y` and recommends using `x %||% y` instead.
+/// Checks for `if` statements that return a default value when an object is
+/// `NULL`, such as `if (is.null(x)) y else x` or `if (!is.null(x)) x else y`,
+/// and recommends `x %||% y` instead. It also reports
+/// `if (is.null(x)) NULL else x`, which is the same as `x`.
 ///
 /// ## Why is this bad?
 ///
-/// Using the coalesce operator `%||%` is more concise and readable than
-/// an if-else statement checking for null.
+/// `x %||% y` returns `y` if `x` is `NULL`, and `x` otherwise. It is shorter
+/// than the `if` statement and doesn't repeat `x`.
 ///
 /// This rule is only enabled if the project uses R >= 4.4.0, since `%||%` was
 /// introduced in this version.
 ///
-/// This rule contains some automatic fixes, but only for cases where the
-/// branches are on a single line. For instance,
-/// ```r,ignore
-/// if (is.null(x)) {
-///   y
-/// } else {
-///   x
-/// }
-/// ```
-/// would be simplified to `x %||% y`, but
-/// ```r,ignore
-/// if (is.null(x)) {
-///   y <- 1
-///   y
-/// } else {
-///   x
-/// }
-/// ```
-/// wouldn't.
+/// This rule has automatic fixes, except in two cases:
+///
+/// - The default value has several expressions, as in
+///   `if (is.null(x)) { y <- 1; y } else x`.
+/// - `x` contains a function call, as in `if (is.null(f())) y else f()`.
+///   The `if` statement calls `f()` twice but `%||%` calls it once, which
+///   changes the behavior of calls with side effects.
 ///
 /// ## Example
 ///
 /// ```r
-/// x <- 1
+/// x <- NULL
 /// y <- 2
 ///
 /// if (is.null(x)) y else x
@@ -58,7 +48,7 @@ use biome_rowan::{AstNode, AstSeparatedList};
 ///
 /// Use instead:
 /// ```r
-/// x <- 1
+/// x <- NULL
 /// y <- 2
 ///
 /// x %||% y # (in both cases)
@@ -96,19 +86,19 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
     let null_default = matches!(default, Some(AnyRExpression::RNullExpression(_)));
     let (msg, mut help) = match (negated, null_default) {
         (false, false) => (
-            "`if (is.null(x)) y else x` can be simplified.",
+            "`if (is.null(x)) y else x` can be written with `%||%`.",
             "Use `x %||% y` instead.",
         ),
         (true, false) => (
-            "`if (!is.null(x)) x else y` can be simplified.",
+            "`if (!is.null(x)) x else y` can be written with `%||%`.",
             "Use `x %||% y` instead.",
         ),
         (false, true) => (
-            "`if (is.null(x)) NULL else x` can be simplified.",
+            "`if (is.null(x)) NULL else x` always returns `x`.",
             "Use `x` instead.",
         ),
         (true, true) => (
-            "`if (!is.null(x)) x else NULL` can be simplified.",
+            "`if (!is.null(x)) x else NULL` always returns `x`.",
             "Use `x` instead.",
         ),
     };
@@ -121,7 +111,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         .descendants()
         .any(|node| RCall::can_cast(node.kind()))
     {
-        help = "Use `x %||% y` instead. Note that `%||%` evaluates `x` only once.";
+        help = "Use `x %||% y` instead. There is no automatic fix because `%||%` evaluates `x` only once.";
         None
     } else if null_default {
         let wrap = assigned.is_some() || (needs_parentheses(&tested) && is_operand(ast.syntax()));
