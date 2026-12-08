@@ -13,6 +13,7 @@
   * `keyword_quote` (#825)
   * `list_comparison` (#572, @Yousa-Mirage)
   * `null_list` (#785, @JosephBARBIERDARNAL)
+  * `one_call_pipe` (#737, @Yousa-Mirage)
   * `terminal_close` (#811)
   * `todo_comment` (#739, @Yousa-Mirage)
   * `too_many_unnamed_arguments` (#552)
