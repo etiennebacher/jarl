@@ -96,21 +96,25 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
     );
     let default = single_expression(&default);
     let null_default = empty_braces || matches!(default, Some(AnyRExpression::RNullExpression(_)));
+
+    // Build the message and help.
     let pattern = match (negated, null_default) {
         (false, false) => "if (is.null(x)) y else x",
         (true, false) => "if (!is.null(x)) x else y",
         (false, true) => "if (is.null(x)) NULL else x",
         (true, true) => "if (!is.null(x)) x else NULL",
     };
-    let (msg, suggestion) = if null_default {
-        (format!("`{pattern}` always returns `x`."), "x")
+    let (msg, mut help) = if null_default {
+        (
+            format!("`{pattern}` always returns `x`."),
+            "Use `x` instead.".to_string(),
+        )
     } else {
         (
             format!("`{pattern}` can be simplified with `%||%`."),
-            "x %||% y",
+            "Use `x %||% y` instead.".to_string(),
         )
     };
-    let mut help = format!("Use `{suggestion}` instead.");
 
     // The `if` statement evaluates `x` twice, which matters for calls with
     // side effects. A default with several expressions can't be moved either.
@@ -122,43 +126,71 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         help.push_str(" There is no automatic fix because the `if` statement evaluates `x` twice.");
         None
     } else if null_default {
-        // Keep parentheses around an assignment so the value is still printed,
-        // and around `x` when the `if` statement is an operand of an operator
-        // other than an assignment.
-        let is_operand = parent_operator(ast.syntax()).is_some_and(|(kind, _)| {
-            !matches!(
-                kind,
-                RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
-            )
-        });
-        let wrap = assigned.is_some() || (needs_parentheses(&tested) && is_operand);
+        // `x %||% NULL` is `x`, so the `if` statement is replaced with `x`.
+        // `x` needs parentheses in two cases.
         let text = tested.to_trimmed_string();
-        Some(if wrap { format!("({text})") } else { text })
-    } else {
-        default.map(|default| {
-            let mut tested_text = tested.to_trimmed_string();
-            if needs_parentheses(&tested) {
-                tested_text = format!("({tested_text})");
-            }
-            let mut default_text = dedented_default(ast.syntax(), &default);
-            if needs_parentheses(&default) {
-                default_text = format!("({default_text})");
-            }
-            let fix = format!("{tested_text} %||% {default_text}");
-            // Add parentheses when the `if` statement is an operand of an
-            // operator that binds at least as tightly as `%||%`: unary
-            // operators, `^`, `:`, `%%` operators, and `|>`.
-            let wrap = parent_operator(ast.syntax()).is_some_and(|(kind, unary)| {
-                unary
-                    || matches!(
-                        kind,
-                        RSyntaxKind::EXPONENTIATE
-                            | RSyntaxKind::COLON
-                            | RSyntaxKind::SPECIAL
-                            | RSyntaxKind::PIPE
-                    )
+
+        // 1. `x` is an assignment. Without parentheses, the value wouldn't be
+        //    printed at the top level anymore:
+        //    `if (is.null(s <- f())) NULL else s` => `(s <- f())`
+        let is_assignment = assigned.is_some();
+
+        // 2. `x` binds more loosely than `%||%` and the `if` statement is an
+        //    operand of an operator, so the operator would apply to only part
+        //    of `x`:
+        //    `z - if (is.null(a + b)) NULL else a + b` => `z - (a + b)`
+        //    The value of an assignment doesn't need parentheses:
+        //    `z <- if (is.null(a + b)) NULL else a + b` => `z <- a + b`
+        let is_split_by_operator = needs_parentheses(&tested)
+            && parent_operator(ast.syntax()).is_some_and(|(kind, _)| {
+                !matches!(
+                    kind,
+                    RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
+                )
             });
-            if wrap { format!("({fix})") } else { fix }
+
+        if is_assignment || is_split_by_operator {
+            Some(format!("({text})"))
+        } else {
+            Some(text)
+        }
+    } else {
+        // The `if` statement is replaced with `x %||% y`.
+        default.map(|default| {
+            // 1. `x` and `y` need parentheses if they bind more loosely than
+            //    `%||%`, otherwise `%||%` would take only part of them.
+            let mut x_text = tested.to_trimmed_string();
+            if needs_parentheses(&tested) {
+                x_text = format!("({x_text})");
+            }
+            let mut y_text = dedented_default(ast.syntax(), &default);
+            if needs_parentheses(&default) {
+                y_text = format!("({y_text})");
+            }
+            let fix = format!("{x_text} %||% {y_text}");
+
+            // 2. The whole `x %||% y` needs parentheses if the `if` statement
+            //    is an operand of an operator that binds at least as tightly
+            //    as `%||%`:
+            //    `-if (is.null(x)) y else x` => `-(x %||% y)`
+            //    `a ^ if (is.null(x)) y else x` => `a ^ (x %||% y)`
+            let is_split_by_operator =
+                parent_operator(ast.syntax()).is_some_and(|(kind, unary)| {
+                    unary
+                        || matches!(
+                            kind,
+                            RSyntaxKind::EXPONENTIATE
+                                | RSyntaxKind::COLON
+                                | RSyntaxKind::SPECIAL
+                                | RSyntaxKind::PIPE
+                        )
+                });
+
+            if is_split_by_operator {
+                format!("({fix})")
+            } else {
+                fix
+            }
         })
     };
 
@@ -202,15 +234,19 @@ fn is_null_test(condition: &AnyRExpression) -> anyhow::Result<Option<(AnyRExpres
         return Ok(None);
     }
 
-    let mut arguments = call.arguments()?.items().iter();
-    let (Some(Ok(argument)), None) = (arguments.next(), arguments.next()) else {
+    // `is.null()` takes exactly one argument, `x`.
+    let arguments = call.arguments()?.items();
+    if arguments.len() != 1 {
         return Ok(None);
-    };
-    Ok(argument.value().map(|value| (value, negated)))
+    }
+    let argument = unwrap_or_return_none!(arguments.first().and_then(Result::ok));
+    let x = unwrap_or_return_none!(argument.value());
+    Ok(Some((x, negated)))
 }
 
 /// Return the expression of a branch: the branch itself, or the only
-/// expression in braces. Return `None` for braces with several expressions.
+/// expression in braces. Return `None` for braces with several expressions,
+/// e.g. `{ y <- 1; y }`.
 fn single_expression(branch: &AnyRExpression) -> Option<AnyRExpression> {
     let AnyRExpression::RBracedStatements(braced) = branch else {
         return Some(branch.clone());
