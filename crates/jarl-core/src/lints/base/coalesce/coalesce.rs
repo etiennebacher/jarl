@@ -3,7 +3,7 @@ use crate::rule_set::Rule;
 use crate::utils::StatementsExt;
 use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
 use air_r_syntax::*;
-use biome_rowan::{AstNode, AstSeparatedList};
+use biome_rowan::{AstNode, AstSeparatedList, Direction};
 
 /// <!-- docs: start -->
 /// Version added: 0.0.19
@@ -163,7 +163,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
             if needs_parentheses(&tested) {
                 x_text = format!("({x_text})");
             }
-            let mut y_text = dedented_default(ast.syntax(), &default);
+            let mut y_text = default_on_one_line(&default);
             if needs_parentheses(&default) {
                 y_text = format!("({y_text})");
             }
@@ -257,62 +257,38 @@ fn single_expression(branch: &AnyRExpression) -> Option<AnyRExpression> {
     }
 }
 
-/// Return the text of `default` for the fix. A default on its own lines, as
-/// in `if (is.null(x)) {\n  f(\n    y\n  )\n} else x`, is indented more than
-/// the `if` statement, so remove this extra indentation from its lines.
-fn dedented_default(if_statement: &RSyntaxNode, default: &AnyRExpression) -> String {
+/// Return the text of `default` on one line, so that it reads well after
+/// `x %||% `: `foo(\n    y\n  )` becomes `foo(y)`.
+///
+/// Line breaks inside one expression don't matter in R, except in braces,
+/// and in strings and backtick-quoted names. Keep the text as is in these cases.
+fn default_on_one_line(default: &AnyRExpression) -> String {
     let text = default.to_trimmed_string();
-
-    // A string over several lines would change if its lines were dedented.
-    let has_multiline_string = default
+    let has_braces = default
         .syntax()
         .descendants()
-        .any(|node| RStringValue::can_cast(node.kind()) && node.text_trimmed().contains_char('\n'));
-    let Some(root) = if_statement.ancestors().last() else {
-        return text;
-    };
-    if has_multiline_string {
-        return text;
-    }
-
-    // Find the text between the start of the line and the `if` statement, and
-    // between the start of the line and the default.
-    let source = root.to_string();
-    let if_start = usize::from(if_statement.text_trimmed_range().start());
-    let default_start = usize::from(default.syntax().text_trimmed_range().start());
-    let (Some(before_if), Some(before_default)) =
-        (source.get(..if_start), source.get(..default_start))
-    else {
-        return text;
-    };
-    let if_prefix = &before_if[before_if.rfind('\n').map_or(0, |newline| newline + 1)..];
-    let default_prefix =
-        &before_default[before_default.rfind('\n').map_or(0, |newline| newline + 1)..];
-
-    // Only dedent a default that starts its line, and remove the indentation
-    // it has in addition to the line of the `if` statement.
-    let if_indentation = &if_prefix[..if_prefix.len() - if_prefix.trim_start().len()];
-    let Some(extra) = default_prefix.strip_prefix(if_indentation) else {
-        return text;
-    };
-    if extra.is_empty() || !extra.trim().is_empty() {
+        .any(|node| RBracedStatements::can_cast(node.kind()));
+    let has_multiline_token = default
+        .syntax()
+        .descendants_tokens(Direction::Next)
+        .any(|token| token.text_trimmed().contains('\n'));
+    if has_braces || has_multiline_token {
         return text;
     }
 
-    let Some((first_line, other_lines)) = text.split_once('\n') else {
-        return text;
-    };
-    let mut dedented = first_line.to_string();
-    for line in other_lines.split('\n') {
-        let line = match line.strip_prefix(extra) {
-            Some(line) => line,
-            None if line.trim().is_empty() => "",
-            None => return text,
-        };
-        dedented.push('\n');
-        dedented.push_str(line);
+    // Join the lines with a space, except after an opening bracket and before
+    // a closing bracket or a comma.
+    let mut one_line = String::new();
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if !one_line.is_empty()
+            && !one_line.ends_with(['(', '['])
+            && !line.starts_with([')', ']', ','])
+        {
+            one_line.push(' ');
+        }
+        one_line.push_str(line);
     }
-    dedented
+    one_line
 }
 
 /// Check whether `expr` needs parentheses as an operand of `%||%`. Only `^`,
