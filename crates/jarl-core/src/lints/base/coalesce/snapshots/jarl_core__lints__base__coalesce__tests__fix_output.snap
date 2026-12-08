@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/coalesce/mod.rs
-expression: "get_fixed_text(vec![\"if (is.null(x)) y else x\",\n\"if (is.null(x)) { y } else x\", \"if (is.null(x)) y else { x }\",\n\"if (is.null(x)) { y } else { x }\", \"if (is.null(x[1])) y else x[1]\",\n\"if (!is.null(x)) x else y\", \"if (!is.null(x)) { x } else y\",\n\"if (!is.null(x)) x else { y }\", \"if (!is.null(x)) { x } else { y }\",\n\"if (!is.null(x[1])) x[1] else y\",\n\"if (is.null(x)) {\\n  foo(\\n    y\\n  )\\n} else {\\n  x\\n}\",\n\"if ((is.null(x))) y else x\", \"if (!(is.null(x))) x else y\",\n\"if (base::is.null(x)) y else x\", \"if (is.null(s <- foo(x))) y else s\",\n\"if (!is.null(foo(x) -> s)) s else y\", \"if (is.null(x)) NULL else x\",\n\"if (!is.null(x)) x else { NULL }\", \"if (is.null(s <- foo(x))) NULL else s\",\n\"z <- if (is.null(a + b)) NULL else a + b\",\n\"z - if (is.null(a + b)) NULL else a + b\", \"if (is.null(x)) a + b else x\",\n\"if (is.null(x)) a == b else x\", \"if (is.null(x)) y <- 1 else x\",\n\"if (is.null(x)) a |> f() else x\", \"if (is.null(x)) a %in% b else x\",\n\"if (is.null(x)) !a else x\", \"if (is.null(x)) function(z) z else x\",\n\"if (is.null(a + b)) y else a + b\", \"if (!is.null(a$b)) a$b else -1\",\n\"if (is.null(x)) a:b else x\", \"-if (is.null(x)) y else x\",\n\"a ^ if (is.null(x)) y else x\", \"z <- if (is.null(x)) y else x\",\n\"a + if (is.null(x)) y else x\", \"if (is.null(foo(x))) y else foo(x)\",\n\"if (is.null(x)) {\\n  y <- 1\\n  y\\n} else x\",], \"coalesce\", Some(\"4.4\"))"
+expression: "get_fixed_text(vec![\"if (is.null(x)) y else x\",\n\"if (is.null(x)) { y } else x\", \"if (is.null(x)) y else { x }\",\n\"if (is.null(x)) { y } else { x }\", \"if (is.null(x[1])) y else x[1]\",\n\"if (!is.null(x)) x else y\", \"if (!is.null(x)) { x } else y\",\n\"if (!is.null(x)) x else { y }\", \"if (!is.null(x)) { x } else { y }\",\n\"if (!is.null(x[1])) x[1] else y\",\n\"if (is.null(x)) {\\n  foo(\\n    y\\n  )\\n} else {\\n  x\\n}\",\n\"if ((is.null(x))) y else x\", \"if (!(is.null(x))) x else y\",\n\"if (base::is.null(x)) y else x\", \"if (is.null(s <- foo(x))) y else s\",\n\"if (!is.null(foo(x) -> s)) s else y\", \"if (is.null(x)) NULL else x\",\n\"if (!is.null(x)) x else { NULL }\", \"if (is.null(x)) {} else x\",\n\"if (!is.null(x)) x else {\\n}\", \"if (is.null(s <- foo(x))) NULL else s\",\n\"z <- if (is.null(a + b)) NULL else a + b\",\n\"z - if (is.null(a + b)) NULL else a + b\", \"if (is.null(x)) a + b else x\",\n\"if (is.null(x)) a == b else x\", \"if (is.null(x)) y <- 1 else x\",\n\"if (is.null(x)) a |> f() else x\", \"if (is.null(x)) a %in% b else x\",\n\"if (is.null(x)) !a else x\", \"if (is.null(x)) function(z) z else x\",\n\"if (is.null(a + b)) y else a + b\", \"if (!is.null(a$b)) a$b else -1\",\n\"if (is.null(x)) a:b else x\", \"-if (is.null(x)) y else x\",\n\"a ^ if (is.null(x)) y else x\", \"z <- if (is.null(x)) y else x\",\n\"a + if (is.null(x)) y else x\", \"if (is.null(foo(x))) y else foo(x)\",\n\"if (is.null(x)) {\\n  y <- 1\\n  y\\n} else x\",], \"coalesce\", Some(\"4.4\"))"
 ---
 OLD:
 ====
@@ -132,6 +132,21 @@ x
 OLD:
 ====
 if (!is.null(x)) x else { NULL }
+NEW:
+====
+x
+
+OLD:
+====
+if (is.null(x)) {} else x
+NEW:
+====
+x
+
+OLD:
+====
+if (!is.null(x)) x else {
+}
 NEW:
 ====
 x

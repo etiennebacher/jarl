@@ -82,8 +82,13 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         return Ok(None);
     }
 
+    // `{}` returns `NULL` too.
+    let empty_braces = matches!(
+        &default,
+        AnyRExpression::RBracedStatements(braced) if braced.expressions().is_empty()
+    );
     let default = single_expression(&default);
-    let null_default = matches!(default, Some(AnyRExpression::RNullExpression(_)));
+    let null_default = empty_braces || matches!(default, Some(AnyRExpression::RNullExpression(_)));
     let pattern = match (negated, null_default) {
         (false, false) => "if (is.null(x)) y else x",
         (true, false) => "if (!is.null(x)) x else y",

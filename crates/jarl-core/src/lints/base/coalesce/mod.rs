@@ -163,6 +163,16 @@ mod tests {
           = help: Use `x` instead.
         Found 1 error.
         ");
+        assert_snapshot!(snapshot_lint("if (is.null(x)) {} else x"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (is.null(x)) {} else x
+          | ------------------------- `if (is.null(x)) NULL else x` always returns `x`.
+          |
+          = help: Use `x` instead.
+        Found 1 error.
+        ");
         // No fix: the default has several expressions.
         assert_snapshot!(snapshot_lint("if (is.null(x)) { y <- 1; y } else x"), @"
         warning: coalesce
@@ -170,16 +180,6 @@ mod tests {
           |
         1 | if (is.null(x)) { y <- 1; y } else x
           | ------------------------------------ `if (is.null(x)) y else x` can be written with `%||%`.
-          |
-          = help: Use `x %||% y` instead.
-        Found 1 error.
-        ");
-        assert_snapshot!(snapshot_lint("if (is.null(x)) {} else x"), @"
-        warning: coalesce
-         --> <test>:1:1
-          |
-        1 | if (is.null(x)) {} else x
-          | ------------------------- `if (is.null(x)) y else x` can be written with `%||%`.
           |
           = help: Use `x %||% y` instead.
         Found 1 error.
@@ -243,6 +243,8 @@ mod tests {
                     // `x %||% NULL` is `x`.
                     "if (is.null(x)) NULL else x",
                     "if (!is.null(x)) x else { NULL }",
+                    "if (is.null(x)) {} else x",
+                    "if (!is.null(x)) x else {\n}",
                     "if (is.null(s <- foo(x))) NULL else s",
                     "z <- if (is.null(a + b)) NULL else a + b",
                     "z - if (is.null(a + b)) NULL else a + b",
