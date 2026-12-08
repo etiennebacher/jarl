@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/class_equals/mod.rs
-expression: "get_fixed_text(vec![\"# leading comment\\nif (class(x) == 'foo') 1\",\n\"if(\\n  class(\\n  # comment\\nx) == 'foo'\\n) 1\",\n\"if (class(x) == 'foo') 1 # trailing comment\",], \"class_equals\", None)"
+expression: "get_unsafe_fixed_text(vec![\"# leading comment\\nif (class(x) == 'foo') 1\",\n\"if(\\n  class(\\n  # comment\\nx) == 'foo'\\n) 1\",\n\"if (class(x) == 'foo') 1 # trailing comment\",\n\"identical(class(x), # comment\\n  'foo')\",], \"class_equals\", None)"
 ---
 OLD:
 ====
@@ -32,3 +32,12 @@ if (class(x) == 'foo') 1 # trailing comment
 NEW:
 ====
 if (inherits(x, 'foo')) 1 # trailing comment
+
+OLD:
+====
+identical(class(x), # comment
+  'foo')
+NEW:
+====
+identical(class(x), # comment
+  'foo')
