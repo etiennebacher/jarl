@@ -155,6 +155,17 @@ function(
         "
         );
 
+        assert_snapshot!(snapshot_lint("function(x = 1, ..1) {}"), @"
+        warning: function_argument
+         --> <test>:1:17
+          |
+        1 | function(x = 1, ..1) {}
+          |                 --- Arguments without defaults should come before arguments with defaults.
+          |
+          = help: Move `..1` before the arguments with defaults, or give it a default such as `NULL`.
+        Found 1 error.
+        ");
+
         assert_snapshot!(
             snapshot_lint("function(x = 1, y) { function(a = 1, b) {} }"),
             @"
@@ -220,6 +231,75 @@ function(
           = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
         Found 1 error.
         "
+        );
+        assert_snapshot!(snapshot_lint("function(x, i = 1, value) x"), @"
+        warning: function_argument
+         --> <test>:1:20
+          |
+        1 | function(x, i = 1, value) x
+          |                    ----- Arguments without defaults should come before arguments with defaults.
+          |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x$f <- function(x, i = 1, value) x"), @"
+        warning: function_argument
+         --> <test>:1:27
+          |
+        1 | x$f <- function(x, i = 1, value) x
+          |                           ----- Arguments without defaults should come before arguments with defaults.
+          |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
+        Found 1 error.
+        ");
+        // A right assignment is part of the function body.
+        assert_snapshot!(snapshot_lint("function(x, i = 1, value) x -> `f<-`"), @"
+        warning: function_argument
+         --> <test>:1:20
+          |
+        1 | function(x, i = 1, value) x -> `f<-`
+          |                    ----- Arguments without defaults should come before arguments with defaults.
+          |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("lapply(xs, function(x, i = 1, value) x)"), @"
+        warning: function_argument
+         --> <test>:1:31
+          |
+        1 | lapply(xs, function(x, i = 1, value) x)
+          |                               ----- Arguments without defaults should come before arguments with defaults.
+          |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
+        Found 1 error.
+        ");
+        // The function is an argument of `list()` or of a subset, not of
+        // `setReplaceMethod()`.
+        assert_snapshot!(
+            snapshot_lint(r#"setReplaceMethod("f", list(function(x, i = 1, value) x))"#),
+            @r#"
+        warning: function_argument
+         --> <test>:1:47
+          |
+        1 | setReplaceMethod("f", list(function(x, i = 1, value) x))
+          |                                               ----- Arguments without defaults should come before arguments with defaults.
+          |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
+        Found 1 error.
+        "#
+        );
+        assert_snapshot!(
+            snapshot_lint(r#"setReplaceMethod("f", x[function(x, i = 1, value) x])"#),
+            @r#"
+        warning: function_argument
+         --> <test>:1:44
+          |
+        1 | setReplaceMethod("f", x[function(x, i = 1, value) x])
+          |                                            ----- Arguments without defaults should come before arguments with defaults.
+          |
+          = help: Move `value` before the arguments with defaults, or give it a default such as `NULL`.
+        Found 1 error.
+        "#
         );
         // Only the last argument of a replacement function is exempt.
         assert_snapshot!(

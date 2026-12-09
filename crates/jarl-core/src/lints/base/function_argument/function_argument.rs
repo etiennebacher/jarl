@@ -114,13 +114,10 @@ pub fn function_argument(ast: &RFunctionDefinition) -> anyhow::Result<Vec<Diagno
 /// - an argument of `setMethod()` or `setGeneric()` for a replacement generic,
 ///   as in `setMethod("f<-", "A", function(x, value) x)`.
 fn is_replacement_function(function: &RFunctionDefinition) -> anyhow::Result<bool> {
-    let Some(parent) = function.syntax().parent() else {
-        return Ok(false);
-    };
-
     // A right assignment can't name a function. In `function(x) x -> f`, the
     // assignment is part of the function body.
-    if let Some(assignment) = RBinaryExpression::cast_ref(&parent) {
+    let parent = function.syntax().parent();
+    if let Some(assignment) = parent.clone().and_then(RBinaryExpression::cast) {
         let is_assignment = matches!(
             assignment.operator()?.kind(),
             RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL
@@ -130,10 +127,13 @@ fn is_replacement_function(function: &RFunctionDefinition) -> anyhow::Result<boo
             && is_replacement_name(&assignment.left()?));
     }
 
-    if !RArgument::can_cast(parent.kind()) {
-        return Ok(false);
-    }
-    let Some(call) = parent.ancestors().find_map(RCall::cast) else {
+    // The call that takes the function as an argument. The argument is in an
+    // argument list, in the call arguments.
+    let Some(call) = parent
+        .filter(|parent| RArgument::can_cast(parent.kind()))
+        .and_then(|argument| argument.ancestors().nth(3))
+        .and_then(RCall::cast)
+    else {
         return Ok(false);
     };
     let generic = match get_function_name(call.function()?).as_str() {
