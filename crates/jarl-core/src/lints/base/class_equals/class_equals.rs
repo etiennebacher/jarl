@@ -3,6 +3,7 @@ use crate::rule_set::Rule;
 use crate::utils::{
     get_arg_by_position, get_function_name, get_function_namespace_prefix, node_contains_comments,
 };
+use crate::utils_ast::AstNodeExt;
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -89,7 +90,7 @@ pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic
 
     // Elsewhere, the comparison of each class may be intended:
     // `class(x)[class(x) == "a"]`. So only report in the condition statement.
-    if !is_in_condition(ast.syntax()) {
+    if !is_in_condition(AnyRExpression::from(ast.clone())) {
         return Ok(None);
     }
 
@@ -193,48 +194,30 @@ fn is_base_function(call: &RCall, name: &str) -> anyhow::Result<bool> {
         && get_function_namespace_prefix(function).is_none_or(|prefix| prefix == "base::"))
 }
 
-/// Check whether `node` is in the condition of an `if` or `while` statement,
+/// Check whether `expression` is in the condition of an `if` or `while` statement,
 /// possibly in parentheses or as an operand of `!`, `&&`, `||`, `&`, or `|`.
-fn is_in_condition(node: &RSyntaxNode) -> bool {
-    let mut node = node.clone();
-    while let Some(parent) = node.parent() {
-        if let Some(statement) = RIfStatement::cast_ref(&parent) {
-            return statement
-                .condition()
-                .is_ok_and(|condition| condition.syntax() == &node);
+fn is_in_condition(mut expression: AnyRExpression) -> bool {
+    loop {
+        if expression.parent_is_if_condition() || expression.parent_is_while_condition() {
+            return true;
         }
-        if let Some(statement) = RWhileStatement::cast_ref(&parent) {
-            return statement
-                .condition()
-                .is_ok_and(|condition| condition.syntax() == &node);
-        }
-
-        let is_logical_operand = if let Some(unary) = RUnaryExpression::cast_ref(&parent) {
-            // `!!` is skipped because it is usually rlang injection.
-            let is_bang = |unary: &RUnaryExpression| {
-                unary
-                    .operator()
-                    .is_ok_and(|operator| operator.kind() == RSyntaxKind::BANG)
-            };
-            let is_bang_bang = parent
-                .parent()
-                .and_then(RUnaryExpression::cast)
-                .is_some_and(|outer| is_bang(&outer));
-            is_bang(&unary) && !is_bang_bang
-        } else if let Some(binary) = RBinaryExpression::cast_ref(&parent) {
-            binary.operator().is_ok_and(|operator| {
-                matches!(
-                    operator.kind(),
-                    RSyntaxKind::AND | RSyntaxKind::AND2 | RSyntaxKind::OR | RSyntaxKind::OR2
-                )
-            })
-        } else {
-            RParenthesizedExpression::can_cast(parent.kind())
-        };
-        if !is_logical_operand {
+        let Some(parent) = expression.syntax().parent() else {
             return false;
-        }
-        node = parent;
+        };
+
+        let is_logical_operand = expression.parent_is_bang_unary()
+            || RParenthesizedExpression::can_cast(parent.kind())
+            || RBinaryExpression::cast_ref(&parent).is_some_and(|binary| {
+                binary.operator().is_ok_and(|operator| {
+                    matches!(
+                        operator.kind(),
+                        RSyntaxKind::AND | RSyntaxKind::AND2 | RSyntaxKind::OR | RSyntaxKind::OR2
+                    )
+                })
+            });
+        let Some(parent) = AnyRExpression::cast(parent).filter(|_| is_logical_operand) else {
+            return false;
+        };
+        expression = parent;
     }
-    false
 }
