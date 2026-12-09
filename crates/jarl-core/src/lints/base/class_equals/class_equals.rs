@@ -79,6 +79,7 @@ pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic
     // is reported. The same goes for `%notin%`.
     let (left, right) = (ast.left()?, ast.right()?);
     let comparison = match class_comparison(&left, &right)? {
+        // `==` and `!=` are symmetric, so also check `"a" == class(x)`.
         None if operator.kind() != RSyntaxKind::SPECIAL => class_comparison(&right, &left)?,
         comparison => comparison,
     };
@@ -87,7 +88,7 @@ pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic
     };
 
     // Elsewhere, the comparison of each class may be intended:
-    // `class(x)[class(x) == "a"]`.
+    // `class(x)[class(x) == "a"]`. So only report in the condition statement.
     if !is_in_condition(ast.syntax()) {
         return Ok(None);
     }
@@ -105,9 +106,9 @@ pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic
         } else {
             format!("!{inherits}")
         };
-        ("Use `!inherits(x, \"a\")` instead.", fix_content)
+        (r#"Use `!inherits(x, "a")` instead."#, fix_content)
     } else {
-        ("Use `inherits(x, \"a\")` instead.", inherits)
+        (r#"Use `inherits(x, "a")` instead."#, inherits)
     };
 
     let range = ast.syntax().text_trimmed_range();
@@ -135,6 +136,7 @@ pub fn class_identical(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diag
     let second =
         unwrap_or_return_none!(get_arg_by_position(&arguments, 2).and_then(|arg| arg.value()));
     let comparison = match class_comparison(&first, &second)? {
+        // `identical()` is symmetric, so also check `identical("a", class(x))`.
         None => class_comparison(&second, &first)?,
         comparison => comparison,
     };
@@ -146,9 +148,9 @@ pub fn class_identical(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diag
     Ok(Some(Diagnostic::new(
         ViolationData::new(
             Rule::ClassEquals,
-            "When `x` has several classes, `identical(class(x), \"a\")` is always `FALSE`."
+            r#"When `x` has several classes, `identical(class(x), "a")` is always `FALSE`."#
                 .to_string(),
-            Some("Use `inherits(x, \"a\")` instead.".to_string()),
+            Some(r#"Use `inherits(x, "a")` instead."#.to_string()),
         ),
         range,
         Fix::new(
@@ -180,6 +182,7 @@ fn class_comparison(
     }
     let argument = unwrap_or_return_none!(arguments.first().and_then(Result::ok));
     let x = unwrap_or_return_none!(argument.value());
+
     Ok(Some((x.to_trimmed_string(), name.to_trimmed_string())))
 }
 
@@ -191,8 +194,7 @@ fn is_base_function(call: &RCall, name: &str) -> anyhow::Result<bool> {
 }
 
 /// Check whether `node` is in the condition of an `if` or `while` statement,
-/// possibly in parentheses or as an operand of `!`, `&&`, `||`, `&`, or `|`:
-/// `if (!(class(x) == "a") && y)`.
+/// possibly in parentheses or as an operand of `!`, `&&`, `||`, `&`, or `|`.
 fn is_in_condition(node: &RSyntaxNode) -> bool {
     let mut node = node.clone();
     while let Some(parent) = node.parent() {
