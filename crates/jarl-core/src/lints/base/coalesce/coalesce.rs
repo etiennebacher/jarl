@@ -72,6 +72,18 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
     } else {
         (else_clause.alternative()?, ast.consequence()?)
     };
+
+    // Only report simple `if`-`else` statements. Replacing part of an
+    // `if`-`else if` chain with `%||%` makes it harder to read.
+    if is_else_branch(ast.syntax())
+        || matches!(
+            single_expression(&default),
+            Some(AnyRExpression::RIfStatement(_))
+        )
+    {
+        return Ok(None);
+    }
+
     let Some(mut value) = single_expression(&value) else {
         return Ok(None);
     };
@@ -266,6 +278,25 @@ fn single_expression(branch: &AnyRExpression) -> Option<AnyRExpression> {
         [expression] => Some(expression.clone()),
         _ => None,
     }
+}
+
+/// Check whether `node` is the `else` branch of another `if` statement, or the
+/// only expression in braces of this branch, as in `else { if (...) ... }`.
+fn is_else_branch(node: &RSyntaxNode) -> bool {
+    // In braces, the `if` statement is in an expression statement, in a
+    // statement list.
+    let mut node = node.clone();
+    if let Some(braced) = node
+        .parent()
+        .filter(|statement| statement.kind() == RSyntaxKind::R_EXPRESSION_STATEMENT)
+        .and_then(|statement| statement.grand_parent())
+        .and_then(RBracedStatements::cast)
+        .filter(|braced| braced.expressions().len() == 1)
+    {
+        node = braced.into_syntax();
+    }
+    node.parent()
+        .is_some_and(|parent| RElseClause::can_cast(parent.kind()))
 }
 
 /// Return the text of `default` on one line, so that it reads well after

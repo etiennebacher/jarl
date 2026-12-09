@@ -40,6 +40,18 @@ mod tests {
             "if (!!!is.null(x)) x else y",
             "if (-is.null(x)) y else x",
             "if (isTRUE(x)) y else x",
+            // `else if` chains
+            "if (a) z else if (is.null(x)) y else x",
+            "if (a) z else if (!is.null(x)) x else y",
+            "if (a) z else if (is.null(x)) NULL else x",
+            "if (a) z else { if (is.null(x)) y else x }",
+            "if (a) z else if (b) w else if (is.null(x)) y else x",
+            "if (is.null(x)) if (a) y else z else x",
+            "if (is.null(x)) { if (a) y else z } else x",
+            "if (!is.null(x)) x else if (a) y else z",
+            "if (!is.null(x)) x else { if (a) y }",
+            "if (a) z else if (is.null(s <- options$indent)) '' else s",
+            "if (!is.null(m <- get0(f))) m else if (optional) NULL else stop()",
         ] {
             expect_no_lint(code, "coalesce", Some("4.4"));
         }
@@ -200,6 +212,37 @@ mod tests {
           = help: Use `x` instead.
         Found 1 error.
         ");
+        // Not part of an `else if` chain.
+        assert_snapshot!(snapshot_lint("if (a) { if (is.null(x)) y else x } else z"), @"
+        warning: coalesce
+         --> <test>:1:10
+          |
+        1 | if (a) { if (is.null(x)) y else x } else z
+          |          ------------------------ `if (is.null(x)) y else x` can be simplified with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (a) z else { w; if (is.null(x)) y else x }"), @"
+        warning: coalesce
+         --> <test>:1:20
+          |
+        1 | if (a) z else { w; if (is.null(x)) y else x }
+          |                    ------------------------ `if (is.null(x)) y else x` can be simplified with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (!is.null(x)) x else f(if (a) y else z)"), @"
+        warning: coalesce
+         --> <test>:1:1
+          |
+        1 | if (!is.null(x)) x else f(if (a) y else z)
+          | ------------------------------------------ `if (!is.null(x)) x else y` can be simplified with `%||%`.
+          |
+          = help: Use `x %||% y` instead.
+        Found 1 error.
+        ");
         // No fix: the default has several expressions.
         assert_snapshot!(snapshot_lint("if (is.null(x)) { y <- 1; y } else x"), @"
         warning: coalesce
@@ -311,6 +354,9 @@ mod tests {
                     "a ^ if (is.null(x)) y else x",
                     "z <- if (is.null(x)) y else x",
                     "a + if (is.null(x)) y else x",
+                    // Not part of an `else if` chain.
+                    "if (a) { if (is.null(x)) y else x } else z",
+                    "if (!is.null(x)) x else f(if (a) y else z)",
                     // No fix.
                     "if (is.null(foo(x))) y else foo(x)",
                     "if (is.null(x)) {\n  y <- 1\n  y\n} else x",
