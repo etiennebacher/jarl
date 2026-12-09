@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/class_equals/mod.rs
-expression: "get_unsafe_fixed_text(vec![\"if (class(x) == 'character') 1\",\n\"if ('character' == class(x)) 1\", \"if (class(x) %in% 'character') 1\",\n\"if (class(x) != 'character') 1\", \"while (class(x) != 'character') 1\",\n\"x[if (class(x) == 'foo') 1 else 2]\",\n\"if (class(foo(bar(y) + 1)) == 'abc') 1\", \"if (class(x = y) == 'a') 1\",\n\"if (class(x) == 'a' && y) 1\", \"if (y || class(x) != 'a') 1\",\n\"if (class(x) == 'a' & class(y) != 'b') 1\", \"if (y | class(x) %in% 'a') 1\",\n\"if ((class(x) == 'a')) 1\", \"if (!(class(x) != 'a')) 1\",\n\"if (!class(x) == 'a') 1\", \"if (!class(x) != 'a') 1\",\n\"identical(class(x), 'lm')\", \"identical('lm', class(x))\",\n\"base::identical(class(x), \\\"lm\\\")\", \"if (!identical(class(x), 'lm')) 1\",],\n\"class_equals\", None)"
+expression: "get_unsafe_fixed_text(vec![\"if (class(x) == 'character') 1\",\n\"if ('character' == class(x)) 1\", \"if (class(x) %in% 'character') 1\",\n\"if (class(x) %notin% 'character') 1\", \"if (class(x) != 'character') 1\",\n\"while (class(x) != 'character') 1\", \"x[if (class(x) == 'foo') 1 else 2]\",\n\"if (class(foo(bar(y) + 1)) == 'abc') 1\", \"if (class(x = y) == 'a') 1\",\n\"if (class(x) == 'a' && y) 1\", \"if (y || class(x) != 'a') 1\",\n\"if (class(x) == 'a' & class(y) != 'b') 1\", \"if (y | class(x) %in% 'a') 1\",\n\"if ((class(x) == 'a')) 1\", \"if (!(class(x) != 'a')) 1\",\n\"if (!class(x) == 'a') 1\", \"if (!class(x) != 'a') 1\",\n\"if (y && !class(x) %notin% 'a') 1\", \"identical(class(x), 'lm')\",\n\"identical('lm', class(x))\", \"base::identical(class(x), \\\"lm\\\")\",\n\"if (!identical(class(x), 'lm')) 1\",], \"class_equals\", None)"
 ---
 OLD:
 ====
@@ -22,6 +22,13 @@ if (class(x) %in% 'character') 1
 NEW:
 ====
 if (inherits(x, 'character')) 1
+
+OLD:
+====
+if (class(x) %notin% 'character') 1
+NEW:
+====
+if (!inherits(x, 'character')) 1
 
 OLD:
 ====
@@ -113,6 +120,13 @@ if (!class(x) != 'a') 1
 NEW:
 ====
 if (!(!inherits(x, 'a'))) 1
+
+OLD:
+====
+if (y && !class(x) %notin% 'a') 1
+NEW:
+====
+if (y && !(!inherits(x, 'a'))) 1
 
 OLD:
 ====

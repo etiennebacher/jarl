@@ -11,11 +11,13 @@ use biome_rowan::{AstNode, AstSeparatedList};
 ///
 /// ## What it does
 ///
-/// Checks for `class(x) == "a"`, `class(x) != "a"`, `class(x) %in% "a"`, and
-/// `identical(class(x), "a")`, and recommends `inherits(x, "a")` instead.
+/// Checks for `class(x) == "a"`, `class(x) != "a"`, `class(x) %in% "a"`,
+/// `class(x) %notin% "a"`, and `identical(class(x), "a")`. Recommends
+/// `inherits(x, "a")` or `!inherits(x, "a")` instead.
 ///
-/// `==`, `!=`, and `%in%` are only reported in the condition of an `if` or
-/// `while` statement, possibly combined with `!`, `&&`, `||`, `&`, or `|`.
+/// `==`, `!=`, `%in%`, and `%notin%` are only reported in the condition of an
+/// `if` or `while` statement, possibly combined with `!`, `&&`, `||`, `&`, or
+/// `|`.
 ///
 /// ## Why is this bad?
 ///
@@ -65,14 +67,16 @@ pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic
     let (pattern, negated) = match operator.kind() {
         RSyntaxKind::EQUAL2 => (r#"class(x) == "a""#, false),
         RSyntaxKind::NOT_EQUAL => (r#"class(x) != "a""#, true),
-        RSyntaxKind::SPECIAL if operator.text_trimmed() == "%in%" => {
-            (r#"class(x) %in% "a""#, false)
-        }
+        RSyntaxKind::SPECIAL => match operator.text_trimmed() {
+            "%in%" => (r#"class(x) %in% "a""#, false),
+            "%notin%" => (r#"class(x) %notin% "a""#, true),
+            _ => return Ok(None),
+        },
         _ => return Ok(None),
     };
 
     // `"a" %in% class(x)` returns a single value, so only `class(x) %in% "a"`
-    // is reported.
+    // is reported. The same goes for `%notin%`.
     let (left, right) = (ast.left()?, ast.right()?);
     let comparison = match class_comparison(&left, &right)? {
         None if operator.kind() != RSyntaxKind::SPECIAL => class_comparison(&right, &left)?,

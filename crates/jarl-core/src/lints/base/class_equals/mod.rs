@@ -29,6 +29,9 @@ mod tests {
             // `"a" %in% class(x)` returns a single value.
             "if ('character' %in% class(x)) 1",
             "if (y && 'a' %in% class(x)) 1",
+            "if ('a' %notin% class(x)) 1",
+            "is_other <- class(x) %notin% 'a'",
+            "if (class(x) %nin% 'a') 1",
             // Not a comparison of `class(x)` with a string.
             "if (class(x)[1] == 'a') 1",
             "if (class(x) == y) 1",
@@ -141,6 +144,16 @@ mod tests {
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
         "#);
+        assert_snapshot!(snapshot_lint("if (class(x) %notin% 'character') 1"), @r#"
+        warning: class_equals
+         --> <test>:1:5
+          |
+        1 | if (class(x) %notin% 'character') 1
+          |     ---------------------------- When `x` has several classes, `class(x) %notin% "a"` always fails in a condition.
+          |
+          = help: Use `!inherits(x, "a")` instead.
+        Found 1 error.
+        "#);
         assert_snapshot!(snapshot_lint("if (y || class(x) %in% 'a') 1"), @r#"
         warning: class_equals
          --> <test>:1:10
@@ -246,6 +259,7 @@ mod tests {
                     "if (class(x) == 'character') 1",
                     "if ('character' == class(x)) 1",
                     "if (class(x) %in% 'character') 1",
+                    "if (class(x) %notin% 'character') 1",
                     "if (class(x) != 'character') 1",
                     "while (class(x) != 'character') 1",
                     "x[if (class(x) == 'foo') 1 else 2]",
@@ -260,6 +274,7 @@ mod tests {
                     "if (!(class(x) != 'a')) 1",
                     "if (!class(x) == 'a') 1",
                     "if (!class(x) != 'a') 1",
+                    "if (y && !class(x) %notin% 'a') 1",
                     // `identical()`
                     "identical(class(x), 'lm')",
                     "identical('lm', class(x))",

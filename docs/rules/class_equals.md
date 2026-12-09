@@ -5,11 +5,13 @@
 
 ## What it does
 
-Checks for `class(x) == "a"`, `class(x) != "a"`, `class(x) %in% "a"`, and
-`identical(class(x), "a")`, and recommends `inherits(x, "a")` instead.
+Checks for `class(x) == "a"`, `class(x) != "a"`, `class(x) %in% "a"`,
+`class(x) %notin% "a"`, and `identical(class(x), "a")`. Recommends
+`inherits(x, "a")` or `!inherits(x, "a")` instead.
 
-`==`, `!=`, and `%in%` are only reported in the condition of an `if` or
-`while` statement, possibly combined with `!`, `&&`, `||`, `&`, or `|`.
+`==`, `!=`, `%in%`, and `%notin%` are only reported in the condition of an
+`if` or `while` statement, possibly combined with `!`, `&&`, `||`, `&`, or
+`|`.
 
 ## Why is this bad?
 
