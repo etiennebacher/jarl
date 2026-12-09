@@ -23,6 +23,7 @@ use jarl_core::check::{analyze_packages, get_checks, package_sibling_r_files};
 use jarl_core::config::{ArgsConfig, build_config};
 use jarl_core::diagnostic::Diagnostic as JarlDiagnostic;
 use jarl_core::discovery::{DiscoveredSettings, discover_settings};
+use jarl_core::error::ParseError;
 use jarl_core::rule_set::Rule;
 
 /// A single replacement making up a fix
@@ -187,7 +188,7 @@ fn run_jarl_linting(
     // (relativized) file path, avoiding the old tempfile round-trip.
     // `get_checks` resolves `[lint.per-file-ignores]` for the file itself.
     let rel_path = PathBuf::from(relativize_path(file_path));
-    let mut diagnostics = get_checks(
+    let mut diagnostics = match get_checks(
         content,
         &rel_path,
         &config,
@@ -197,7 +198,16 @@ fn run_jarl_linting(
         // The buffer being linted is the in-memory editor content, which can
         // differ from the on-disk content the cached index was built from.
         false,
-    )?;
+    ) {
+        Ok(diagnostics) => diagnostics,
+        Err(err) => {
+            // The parser recovers from syntax errors and still collects
+            // diagnostics on valid code. Return those diagnostics so the server
+            // publishes an update and clears stale diagnostics like
+            // `empty_file`.
+            err.downcast::<ParseError>()?.diagnostics
+        }
+    };
 
     // Hide unused_function diagnostics when the package-wide count exceeds
     // the threshold, matching the CLI behaviour. The LSP never passes
@@ -538,6 +548,64 @@ mod tests {
         assert_eq!(
             message_text(&output.diagnostics[0].message),
             "This file is empty or only contains comments. Consider deleting the file."
+        );
+    }
+
+    #[test]
+    fn test_comment_only_document() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.R");
+        let content = "# just a comment\n";
+        std::fs::write(&file_path, content).unwrap();
+
+        let snapshot = create_test_snapshot(&file_path, content);
+        let output = lint_document(&snapshot).unwrap();
+        assert_eq!(output.diagnostics.len(), 1);
+        assert_eq!(
+            output.diagnostics[0].code,
+            Some(Code::String("empty_file".to_string()))
+        );
+    }
+
+    #[test]
+    fn test_syntax_error_does_not_report_empty_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.R");
+
+        for content in ["1 +", "1 +\n", ";", ")", "# comment\n1 +\n"] {
+            std::fs::write(&file_path, content).unwrap();
+            let snapshot = create_test_snapshot(&file_path, content);
+            let output = lint_document(&snapshot).unwrap();
+            assert!(
+                output.diagnostics.is_empty(),
+                "expected no diagnostics for `{content}`, got: {:?}",
+                output.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn test_syntax_error_preserves_valid_diagnostics_without_fixes() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.R");
+        let content = "any(is.na(x))\n1 +\n";
+        std::fs::write(&file_path, content).unwrap();
+
+        let snapshot = create_test_snapshot(&file_path, content);
+        let output = lint_document(&snapshot).unwrap();
+
+        assert!(
+            diagnostics_for_rule(&output.diagnostics, "empty_file").is_empty(),
+            "did not expect empty_file diagnostic, got: {:?}",
+            output.diagnostics
+        );
+        let hits = diagnostics_for_rule(&output.diagnostics, "any_is_na");
+        assert_eq!(hits.len(), 1, "expected one any_is_na diagnostic");
+        let fix: DiagnosticFix =
+            serde_json::from_value(hits[0].data.clone().expect("fix data")).unwrap();
+        assert!(
+            fix.edits.is_empty(),
+            "fixes must stay disabled on files with syntax errors"
         );
     }
 

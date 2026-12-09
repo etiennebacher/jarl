@@ -1,7 +1,7 @@
 use crate::diagnostic::{Diagnostic, Fix, Violation};
 use crate::rule_set::Rule;
-use air_r_syntax::RSyntaxNode;
-use biome_rowan::TextRange;
+use air_r_syntax::{RSyntaxKind, RSyntaxNode};
+use biome_rowan::{Direction, TextRange};
 
 pub struct EmptyFile;
 
@@ -45,6 +45,16 @@ impl Violation for EmptyFile {
 
 pub fn empty_file(expressions: &[RSyntaxNode], syntax: &RSyntaxNode) -> Option<Diagnostic> {
     if !expressions.is_empty() {
+        return None;
+    }
+
+    // Ignore files that contain any token besides a leading BOM or EOF.
+    // Stray punctuation such as `;` and syntax errors can produce no
+    // expressions, even though the file is not empty.
+    if syntax
+        .descendants_tokens(Direction::Next)
+        .any(|token| !matches!(token.kind(), RSyntaxKind::EOF | RSyntaxKind::UNICODE_BOM))
+    {
         return None;
     }
 
