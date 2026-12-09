@@ -100,7 +100,7 @@
 
 * `class_equals` now also reports comparisons in parentheses or combined with
   logical operators in `if` and `while` conditions. It doesn't report
-  `"a" %in% class(x)` anymore (@Yousa-Mirage).
+  `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
 
 ## 0.7.1
 
