@@ -1,6 +1,7 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
 use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
+use crate::utils_ast::AstNodeExt;
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -202,39 +203,23 @@ fn is_pipe(binary: &RBinaryExpression) -> bool {
 /// string: an `if` or `while` condition, or an operand of `!`, `&&`, `||`,
 /// `&`, or `|`.
 fn is_logical_operand(node: &RSyntaxNode) -> bool {
-    let Some(parent) = node.parent() else {
+    let Some(expression) = AnyRExpression::cast_ref(node) else {
         return false;
     };
-    if let Some(statement) = RIfStatement::cast_ref(&parent) {
-        return statement
-            .condition()
-            .is_ok_and(|condition| condition.syntax() == node);
+    if expression.parent_is_if_condition()
+        || expression.parent_is_while_condition()
+        || expression.parent_is_bang_unary()
+    {
+        return true;
     }
-    if let Some(statement) = RWhileStatement::cast_ref(&parent) {
-        return statement
-            .condition()
-            .is_ok_and(|condition| condition.syntax() == node);
-    }
-    if let Some(unary) = RUnaryExpression::cast_ref(&parent) {
-        let is_bang = |unary: &RUnaryExpression| {
-            unary
-                .operator()
-                .is_ok_and(|operator| operator.kind() == RSyntaxKind::BANG)
-        };
-
-        // `!!` is skipped because it is usually rlang injection.
-        let is_bang_bang = parent
-            .parent()
-            .and_then(RUnaryExpression::cast)
-            .is_some_and(|outer| is_bang(&outer));
-        return is_bang(&unary) && !is_bang_bang;
-    }
-    RBinaryExpression::cast_ref(&parent).is_some_and(|binary| {
-        binary.operator().is_ok_and(|operator| {
-            matches!(
-                operator.kind(),
-                RSyntaxKind::AND | RSyntaxKind::AND2 | RSyntaxKind::OR | RSyntaxKind::OR2
-            )
+    node.parent()
+        .and_then(RBinaryExpression::cast)
+        .is_some_and(|binary| {
+            binary.operator().is_ok_and(|operator| {
+                matches!(
+                    operator.kind(),
+                    RSyntaxKind::AND | RSyntaxKind::AND2 | RSyntaxKind::OR | RSyntaxKind::OR2
+                )
+            })
         })
-    })
 }
