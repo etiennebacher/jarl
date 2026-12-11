@@ -8,6 +8,7 @@
 
   * `apply_paste` (#563)
   * `assignment_on_if_no_else` (#605, @christopherkenny)
+  * `function_argument` (#738, @Yousa-Mirage)
   * `function_return` (#750)
   * `if_switch` (#812)
   * `keyword_quote` (#825)
