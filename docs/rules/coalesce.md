@@ -5,41 +5,31 @@
 
 ## What it does
 
-Checks for usage of `if (is.null(x)) y else x` or
-`if (!is.null(x)) x else y` and recommends using `x %||% y` instead.
+Checks for `if` statements that return a default value when an object is
+`NULL`, such as `if (is.null(x)) y else x` or `if (!is.null(x)) x else y`,
+and recommends `x %||% y` instead. It also reports
+`if (is.null(x)) NULL else x`, which is the same as `x`.
 
 ## Why is this bad?
 
-Using the coalesce operator `%||%` is more concise and readable than
-an if-else statement checking for null.
+`x %||% y` returns `y` if `x` is `NULL`, and `x` otherwise. It is shorter
+and clearer than the `if` statement and doesn't repeat `x`.
 
 This rule is only enabled if the project uses R >= 4.4.0, since `%||%` was
 introduced in this version.
 
-This rule contains some automatic fixes, but only for cases where the
-branches are on a single line. For instance,
-```r,ignore
-if (is.null(x)) {
-  y
-} else {
-  x
-}
-```
-would be simplified to `x %||% y`, but
-```r,ignore
-if (is.null(x)) {
-  y <- 1
-  y
-} else {
-  x
-}
-```
-wouldn't.
+This rule has automatic fixes, except in two cases:
+
+- The default value has several expressions, as in
+  `if (is.null(x)) { y <- 1; y } else x`.
+- `x` contains a function call, as in `if (is.null(f())) y else f()`.
+  The `if` statement calls `f()` twice but `%||%` calls it once, which may
+  change the behavior of calls with side effects.
 
 ## Example
 
 ```r
-x <- 1
+x <- NULL
 y <- 2
 
 if (is.null(x)) y else x
@@ -53,7 +43,7 @@ if (!is.null(x)) {
 
 Use instead:
 ```r
-x <- 1
+x <- NULL
 y <- 2
 
 x %||% y # (in both cases)
