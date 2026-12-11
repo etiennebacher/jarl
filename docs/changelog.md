@@ -98,6 +98,10 @@
   such as `.5e3L` and `.5L`, and its diagnostics show the suggested number
   (#834, @Yousa-Mirage).
 
+* `class_equals` now also reports comparisons in parentheses or combined with
+  logical operators in `if` and `while` conditions. It doesn't report
+  `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
+
 ## 0.7.1
 
 This release doesn't contain any change compared to the 0.7.0 release found on Github.

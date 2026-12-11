@@ -1,43 +1,35 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_arg_by_position, get_function_name, node_contains_comments};
+use crate::utils::{
+    get_arg_by_position, get_function_name, get_function_namespace_prefix, node_contains_comments,
+};
+use crate::utils_ast::AstNodeExt;
 use air_r_syntax::*;
-use biome_rowan::AstNode;
+use biome_rowan::{AstNode, AstSeparatedList};
 
 /// <!-- docs: start -->
 /// Version added: 0.0.8
 ///
 /// ## What it does
 ///
-/// Checks for usage of `class(...) == "some_class"`,
-/// `class(...) %in% "some_class"`, and `identical(class(...), "some_class")`.
+/// Checks for `class(x) == "a"`, `class(x) != "a"`, `class(x) %in% "a"`,
+/// `class(x) %notin% "a"`, and `identical(class(x), "a")`. Recommends
+/// `inherits(x, "a")` or `!inherits(x, "a")` instead.
 ///
-/// For `==` and `%in%` operators, the only cases that are flagged (and potentially
-/// fixed) are cases that:
-///
-/// - happen in the condition part of an `if ()` statement or of a `while ()`
-///   statement,
-/// - and are not nested in other calls.
-///
-/// For example, `if (class(x) == "foo")` would be reported, but not
-/// `if (my_function(class(x) == "foo"))`.
-///
-/// For `identical()` calls, all cases are flagged regardless of context.
+/// `==`, `!=`, `%in%`, and `%notin%` are only reported in the condition of an
+/// `if` or `while` statement, possibly combined with `!`, `&&`, `||`, `&`, or
+/// `|`.
 ///
 /// ## Why is this bad?
 ///
-/// An R object can have several classes. Therefore,
-/// `class(...) == "some_class"` would return a logical vector with as many
-/// values as the object has classes, which is rarely desirable.
+/// An R object can have several classes. Then, `class(x) == "a"` returns one
+/// boolean value per class, and an `if` or `while` condition fails with an
+/// error. Similarly, `identical(class(x), "a")` is `FALSE` as soon as `x` has
+/// another class.
 ///
-/// It is better to use `inherits(..., "some_class")` instead. `inherits()`
-/// checks whether any of the object's classes match the desired class.
+/// `inherits(x, "a")` checks whether any of the classes of `x` is `"a"`.
 ///
-/// The same rationale applies to `class(...) %in% "some_class"`. Similarly,
-/// `identical(class(...), "some_class")` would break if a class is added or
-/// removed to the object being tested.
-///
-/// This rule has an automated fix marked unsafe because `inherits()` is not
+/// This rule has an unsafe automatic fix because `inherits()` is not
 /// strictly equivalent to the original code. For instance,
 /// `identical(class(x), "data.frame")` is `FALSE` if `x` is a tibble, but
 /// `inherits(x, "data.frame")` is `TRUE`.
@@ -72,181 +64,160 @@ use biome_rowan::AstNode;
 /// See `?inherits`
 /// <!-- docs: end -->
 pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic>> {
-    let RBinaryExpressionFields { left, operator, right } = ast.as_fields();
+    let operator = ast.operator()?;
+    let (pattern, negated) = match operator.kind() {
+        RSyntaxKind::EQUAL2 => (r#"class(x) == "a""#, false),
+        RSyntaxKind::NOT_EQUAL => (r#"class(x) != "a""#, true),
+        RSyntaxKind::SPECIAL => match operator.text_trimmed() {
+            "%in%" => (r#"class(x) %in% "a""#, false),
+            "%notin%" => (r#"class(x) %notin% "a""#, true),
+            _ => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
 
-    let operator = operator?;
-    let left = left?;
-    let right = right?;
-
-    if operator.kind() != RSyntaxKind::EQUAL2
-        && operator.kind() != RSyntaxKind::NOT_EQUAL
-        && operator.text_trimmed() != "%in%"
-    {
+    // `"a" %in% class(x)` returns a single value, so only `class(x) %in% "a"`
+    // is reported. The same goes for `%notin%`.
+    let (left, right) = (ast.left()?, ast.right()?);
+    let comparison = match class_comparison(&left, &right)? {
+        // `==` and `!=` are symmetric, so also check `"a" == class(x)`.
+        None if operator.kind() != RSyntaxKind::SPECIAL => class_comparison(&right, &left)?,
+        comparison => comparison,
+    };
+    let Some((x, class_name)) = comparison else {
         return Ok(None);
     };
 
-    // We want to skip cases like the following where we don't know exactly
-    // how the `class(x) == "foo"` is used for.
-    // ```r
-    // x <- 1
-    // class(x) <- c("foo", "bar")
-    //
-    // which_to_subset <- class(x) == "foo"
-    // which_to_subset_2 <- inherits(x, "foo")
-    //
-    // class(x)[which_to_subset]
-    // #> [1] "foo"
-    // class(x)[which_to_subset_2]
-    // #> [1] "foo" "bar"
-    // ```
-    //
-    // We report only cases where we know this is incorrect:
-    // - in the condition of an RIfStatement;
-    // - in the condition of an RWhileStatement.
-    if !is_in_condition_context(ast.syntax()) {
+    // Elsewhere, the comparison of each class may be intended:
+    // `class(x)[class(x) == "a"]`. So only report in the condition statement.
+    if !is_in_condition(AnyRExpression::from(ast.clone())) {
         return Ok(None);
     }
 
-    let (fun_content, class_name) = match extract_class_and_string(left, right) {
-        Some(result) => result,
-        None => return Ok(None),
-    };
-
-    let fun_name = if operator.kind() == RSyntaxKind::EQUAL2 || operator.text_trimmed() == "%in%" {
-        "inherits"
+    let inherits = format!("inherits({x}, {class_name})");
+    let (help, fix_content) = if negated {
+        // A negation in `!` needs parentheses:
+        // `!class(x) != "a"` => `!(!inherits(x, "a"))`, not `!!inherits(x, "a")`.
+        let in_bang = ast
+            .syntax()
+            .parent()
+            .is_some_and(|parent| RUnaryExpression::can_cast(parent.kind()));
+        let fix_content = if in_bang {
+            format!("(!{inherits})")
+        } else {
+            format!("!{inherits}")
+        };
+        (r#"Use `!inherits(x, "a")` instead."#, fix_content)
     } else {
-        "!inherits"
+        (r#"Use `inherits(x, "a")` instead."#, inherits)
     };
 
     let range = ast.syntax().text_trimmed_range();
-    let diagnostic = Diagnostic::new(
+    Ok(Some(Diagnostic::new(
         ViolationData::new(
             Rule::ClassEquals,
-            "Comparing `class(x)` with `==` or `%in%` can be problematic.".to_string(),
-            Some("Use `inherits(x, 'a')` instead.".to_string()),
+            format!("When `x` has several classes, `{pattern}` always fails in a condition."),
+            Some(help.to_string()),
         ),
         range,
-        Fix::new(
-            range,
-            format!("{}({}, {})", fun_name, fun_content, class_name),
-            node_contains_comments(ast.syntax()),
-        ),
-    );
-    Ok(Some(diagnostic))
+        Fix::new(range, fix_content, node_contains_comments(ast.syntax())),
+    )))
 }
 
 pub fn class_identical(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
-    if fn_name != "identical" {
+    if fn_name != "identical" || !is_base_function(ast, "identical")? {
         return Ok(None);
     }
 
-    // Note: Unlike class_equals with == and %in%, we report identical() in all contexts,
-    // not just in if/while conditions, because identical() is almost never the right choice
-    // when comparing class() output with a string.
-
-    let args = ast.arguments()?.items();
-    let first_arg = unwrap_or_return_none!(get_arg_by_position(&args, 1));
-    let second_arg = unwrap_or_return_none!(get_arg_by_position(&args, 2));
-
-    let first_value = unwrap_or_return_none!(first_arg.value());
-    let second_value = unwrap_or_return_none!(second_arg.value());
-
-    // Extract class() and string
-    let (fun_content, class_name) = match extract_class_and_string(first_value, second_value) {
-        Some(result) => result,
-        None => return Ok(None),
+    // `identical()` is reported everywhere: it is always `FALSE` when `x` has
+    // several classes.
+    let arguments = ast.arguments()?.items();
+    let first =
+        unwrap_or_return_none!(get_arg_by_position(&arguments, 1).and_then(|arg| arg.value()));
+    let second =
+        unwrap_or_return_none!(get_arg_by_position(&arguments, 2).and_then(|arg| arg.value()));
+    let comparison = match class_comparison(&first, &second)? {
+        // `identical()` is symmetric, so also check `identical("a", class(x))`.
+        None => class_comparison(&second, &first)?,
+        comparison => comparison,
+    };
+    let Some((x, class_name)) = comparison else {
+        return Ok(None);
     };
 
     let range = ast.syntax().text_trimmed_range();
-    let diagnostic = Diagnostic::new(
+    Ok(Some(Diagnostic::new(
         ViolationData::new(
             Rule::ClassEquals,
-            "Using `identical(class(x), 'a')` can be problematic.".to_string(),
-            Some("Use `inherits(x, 'a')` instead.".to_string()),
+            r#"When `x` has several classes, `identical(class(x), "a")` is always `FALSE`."#
+                .to_string(),
+            Some(r#"Use `inherits(x, "a")` instead."#.to_string()),
         ),
         range,
         Fix::new(
             range,
-            format!("inherits({}, {})", fun_content, class_name),
+            format!("inherits({x}, {class_name})"),
             node_contains_comments(ast.syntax()),
         ),
-    );
-    Ok(Some(diagnostic))
+    )))
 }
 
-fn is_in_condition_context(node: &RSyntaxNode) -> bool {
-    let Some(parent) = node.parent() else {
-        return false;
+/// Return the text of `x` and `"a"` if `class_call` is `class(x)` and `name`
+/// is a string `"a"`.
+fn class_comparison(
+    class_call: &AnyRExpression,
+    name: &AnyRExpression,
+) -> anyhow::Result<Option<(String, String)>> {
+    let AnyRExpression::RCall(call) = class_call else {
+        return Ok(None);
     };
+    let is_string = matches!(name, AnyRExpression::AnyRValue(AnyRValue::RStringValue(_)));
+    if !is_string || !is_base_function(call, "class")? {
+        return Ok(None);
+    }
 
-    // The `condition` part of an `RIfStatement` is always the 3rd node (index 2):
-    // IF_KW - L_PAREN - [condition] - R_PAREN - [consequence]
-    let parent_is_if = parent.kind() == RSyntaxKind::R_IF_STATEMENT && node.index() == 2;
+    // `class()` takes exactly one argument, `x`.
+    let arguments = call.arguments()?.items();
+    if arguments.len() != 1 {
+        return Ok(None);
+    }
+    let argument = unwrap_or_return_none!(arguments.first().and_then(Result::ok));
+    let x = unwrap_or_return_none!(argument.value());
 
-    // The `condition` part of an `RWhileStatement` is always the 3rd node (index 2):
-    // WHILE_KW - L_PAREN - [condition] - R_PAREN - [consequence]
-    let parent_is_while = parent.kind() == RSyntaxKind::R_WHILE_STATEMENT && node.index() == 2;
-
-    parent_is_if || parent_is_while
+    Ok(Some((x.to_trimmed_string(), name.to_trimmed_string())))
 }
 
-/// Extract class() call and string literal from two expressions
-/// Returns (class_call_content, class_name) where:
-/// - class_call_content is the first argument to class()
-/// - class_name is the string literal
-fn extract_class_and_string(
-    left: AnyRExpression,
-    right: AnyRExpression,
-) -> Option<(String, String)> {
-    let mut left_is_class = false;
-    let mut right_is_class = false;
+/// Accept an unqualified call to `name` or one qualified with `base::`.
+fn is_base_function(call: &RCall, name: &str) -> anyhow::Result<bool> {
+    let function = call.function()?;
+    Ok(get_function_name(function.clone()) == name
+        && get_function_namespace_prefix(function).is_none_or(|prefix| prefix == "base::"))
+}
 
-    // Check if left is a class() call or a string
-    if let Some(left_call) = left.as_r_call() {
-        let left_fn = left_call.function().ok()?;
-        let left_fn_name = get_function_name(left_fn);
-        if left_fn_name != "class" {
-            return None;
+/// Check whether `expression` is in the condition of an `if` or `while` statement,
+/// possibly in parentheses or as an operand of `!`, `&&`, `||`, `&`, or `|`.
+fn is_in_condition(mut expression: AnyRExpression) -> bool {
+    loop {
+        if expression.parent_is_if_condition() || expression.parent_is_while_condition() {
+            return true;
         }
-        left_is_class = true;
-    } else {
-        let left_val = left.as_any_r_value()?;
-        left_val.as_r_string_value()?;
+        let Some(parent) = expression.syntax().parent() else {
+            return false;
+        };
+
+        let is_logical_operand = expression.parent_is_bang_unary()
+            || RParenthesizedExpression::can_cast(parent.kind())
+            || RBinaryExpression::cast_ref(&parent).is_some_and(|binary| {
+                binary.operator().is_ok_and(|operator| {
+                    matches!(
+                        operator.kind(),
+                        RSyntaxKind::AND | RSyntaxKind::AND2 | RSyntaxKind::OR | RSyntaxKind::OR2
+                    )
+                })
+            });
+        let Some(parent) = AnyRExpression::cast(parent).filter(|_| is_logical_operand) else {
+            return false;
+        };
+        expression = parent;
     }
-
-    // Check if right is a class() call or a string
-    if let Some(right_call) = right.as_r_call() {
-        let right_fn = right_call.function().ok()?;
-        let right_fn_name = get_function_name(right_fn);
-        if right_fn_name != "class" {
-            return None;
-        }
-        right_is_class = true;
-    } else {
-        let right_val = right.as_any_r_value()?;
-        right_val.as_r_string_value()?;
-    }
-
-    // We need exactly one class() and one string
-    let left_is_string = !left_is_class;
-    let right_is_string = !right_is_class;
-
-    if !(left_is_class && right_is_string || left_is_string && right_is_class) {
-        return None;
-    }
-
-    // Extract the content
-    let (fun_content, class_name) = if left_is_class {
-        let args = left.as_r_call()?.arguments().ok()?.items();
-        let content = get_arg_by_position(&args, 1)?.to_trimmed_text();
-        let name = right.to_trimmed_text();
-        (content, name)
-    } else {
-        let args = right.as_r_call()?.arguments().ok()?.items();
-        let content = get_arg_by_position(&args, 1)?.to_trimmed_text();
-        let name = left.to_trimmed_text();
-        (content, name)
-    };
-
-    Some((fun_content.to_string(), class_name.to_string()))
 }
