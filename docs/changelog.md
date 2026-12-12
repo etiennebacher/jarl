@@ -46,8 +46,8 @@
 ### Bug fixes
 
 * Files with syntax errors no longer report `empty_file`, and the LSP now
-  publishes recovered diagnostics on files with syntax errors instead of
-  leaving stale diagnostics behind (#828).
+  publishes recovered lint diagnostics on files with syntax errors instead of
+  ignoring them (#828, @sugarzzzcccsss).
 
 * `all_equal` now also reports `all.equal()` in parentheses, in operands of
   `&&`, `||`, `&`, and `|`, at the end of a pipe, and in `isFALSE()` with a
