@@ -262,3 +262,63 @@ Value is `r 变量`.
 
     Ok(())
 }
+
+// https://github.com/etiennebacher/jarl/issues/828
+#[test]
+fn test_syntax_errors_do_not_report_empty_file() -> anyhow::Result<()> {
+    for code in [
+        "1 +",
+        ";",
+        ";;",
+        ")",
+        "function(",
+        "# comment
+1 +",
+        "# comment
+;",
+        "any(is.na(x))
+1 +",
+    ] {
+        let case = CliTest::with_file("test.R", code)?;
+        let output = case.command().arg("check").arg(".").run();
+        assert_eq!(output.status.code(), Some(255), "input {code:?}: {output}");
+        assert!(
+            output.stderr.starts_with("error:"),
+            "input {code:?}: {output}"
+        );
+        assert!(
+            !output.stdout.contains("warning: empty_file"),
+            "input {code:?}: {output}"
+        );
+        if code.starts_with("any(") {
+            assert!(output.stdout.contains("warning: any_is_na"), "{output}");
+        }
+    }
+
+    Ok(())
+}
+
+#[test]
+fn test_empty_file_still_reports_empty_and_comment_only_files() -> anyhow::Result<()> {
+    let outputs = ["", "# just a comment", "\u{feff}", "\u{feff}# comment"]
+        .into_iter()
+        .map(|code| {
+            let case = CliTest::with_file("test.R", code)?;
+            Ok((code, case.command().arg("check").arg(".").run()))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    insta::allow_duplicates! {
+        for (code, output) in outputs {
+            assert_eq!(output.status.code(), Some(1), "input {code:?}: {output}");
+            let warnings = output
+                .stdout
+                .lines()
+                .filter(|line| line.starts_with("warning:"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            insta::assert_snapshot!(warnings, @"warning: empty_file");
+        }
+    }
+
+    Ok(())
+}
