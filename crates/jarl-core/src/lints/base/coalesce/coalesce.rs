@@ -120,7 +120,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         (false, true) => "if (is.null(x)) NULL else x",
         (true, true) => "if (!is.null(x)) x else NULL",
     };
-    let (msg, mut help) = if null_default {
+    let (msg, help) = if null_default {
         (
             format!("`{pattern}` always returns `x`."),
             "Use `x` instead.".to_string(),
@@ -139,7 +139,6 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
         .descendants()
         .any(|node| RCall::can_cast(node.kind()))
     {
-        help.push_str(" There is no automatic fix because the `if` statement evaluates `x` twice.");
         None
     } else if null_default {
         // `x %||% NULL` is `x`, so the `if` statement is replaced with `x`.

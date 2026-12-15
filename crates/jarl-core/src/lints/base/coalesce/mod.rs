@@ -262,7 +262,7 @@ mod tests {
         1 | if (is.null(foo(x))) y else foo(x)
           | ---------------------------------- `if (is.null(x)) y else x` can be simplified with `%||%`.
           |
-          = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
+          = help: Use `x %||% y` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (!is.null(x[f()])) x[f()] else y"), @"
@@ -272,7 +272,7 @@ mod tests {
         1 | if (!is.null(x[f()])) x[f()] else y
           | ----------------------------------- `if (!is.null(x)) x else y` can be simplified with `%||%`.
           |
-          = help: Use `x %||% y` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
+          = help: Use `x %||% y` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("if (is.null(foo(x))) NULL else foo(x)"), @"
@@ -282,7 +282,7 @@ mod tests {
         1 | if (is.null(foo(x))) NULL else foo(x)
           | ------------------------------------- `if (is.null(x)) NULL else x` always returns `x`.
           |
-          = help: Use `x` instead. There is no automatic fix because the `if` statement evaluates `x` twice.
+          = help: Use `x` instead.
         Found 1 error.
         ");
     }
