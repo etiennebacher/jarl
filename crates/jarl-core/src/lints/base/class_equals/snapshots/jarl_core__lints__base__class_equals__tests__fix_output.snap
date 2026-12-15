@@ -1,14 +1,7 @@
 ---
 source: crates/jarl-core/src/lints/base/class_equals/mod.rs
-expression: "get_fixed_text(vec![\"is_regression <- class(x) == 'lm'\",\n\"if (class(x) == 'character') 1\", \"is_regression <- 'lm' == class(x)\",\n\"is_regression <- \\\"lm\\\" == class(x)\", \"if ('character' %in% class(x)) 1\",\n\"if (class(x) %in% 'character') 1\", \"if (class(x) != 'character') 1\",\n\"while (class(x) != 'character') 1\", \"x[if (class(x) == 'foo') 1 else 2]\",\n\"if (class(foo(bar(y) + 1)) == 'abc') 1\",\n\"if (my_fun(class(x) != 'character')) 1\",], \"class_equals\", None)"
+expression: "get_unsafe_fixed_text(vec![\"if (class(x) == 'character') 1\",\n\"if ('character' == class(x)) 1\", \"if (class(x) %in% 'character') 1\",\n\"if (class(x) %notin% 'character') 1\", \"if (class(x) != 'character') 1\",\n\"while (class(x) != 'character') 1\", \"x[if (class(x) == 'foo') 1 else 2]\",\n\"if (class(foo(bar(y) + 1)) == 'abc') 1\", \"if (class(x = y) == 'a') 1\",\n\"if (class(x) == 'a' && y) 1\", \"if (y || class(x) != 'a') 1\",\n\"if (class(x) == 'a' & class(y) != 'b') 1\", \"if (y | class(x) %in% 'a') 1\",\n\"if ((class(x) == 'a')) 1\", \"if (!(class(x) != 'a')) 1\",\n\"if (!class(x) == 'a') 1\", \"if (!class(x) != 'a') 1\",\n\"if (y && !class(x) %notin% 'a') 1\", \"identical(class(x), 'lm')\",\n\"identical('lm', class(x))\", \"base::identical(class(x), \\\"lm\\\")\",\n\"if (!identical(class(x), 'lm')) 1\",], \"class_equals\", None)"
 ---
-OLD:
-====
-is_regression <- class(x) == 'lm'
-NEW:
-====
-is_regression <- class(x) == 'lm'
-
 OLD:
 ====
 if (class(x) == 'character') 1
@@ -18,21 +11,7 @@ if (inherits(x, 'character')) 1
 
 OLD:
 ====
-is_regression <- 'lm' == class(x)
-NEW:
-====
-is_regression <- 'lm' == class(x)
-
-OLD:
-====
-is_regression <- "lm" == class(x)
-NEW:
-====
-is_regression <- "lm" == class(x)
-
-OLD:
-====
-if ('character' %in% class(x)) 1
+if ('character' == class(x)) 1
 NEW:
 ====
 if (inherits(x, 'character')) 1
@@ -43,6 +22,13 @@ if (class(x) %in% 'character') 1
 NEW:
 ====
 if (inherits(x, 'character')) 1
+
+OLD:
+====
+if (class(x) %notin% 'character') 1
+NEW:
+====
+if (!inherits(x, 'character')) 1
 
 OLD:
 ====
@@ -74,7 +60,98 @@ if (inherits(foo(bar(y) + 1), 'abc')) 1
 
 OLD:
 ====
-if (my_fun(class(x) != 'character')) 1
+if (class(x = y) == 'a') 1
 NEW:
 ====
-if (my_fun(class(x) != 'character')) 1
+if (inherits(y, 'a')) 1
+
+OLD:
+====
+if (class(x) == 'a' && y) 1
+NEW:
+====
+if (inherits(x, 'a') && y) 1
+
+OLD:
+====
+if (y || class(x) != 'a') 1
+NEW:
+====
+if (y || !inherits(x, 'a')) 1
+
+OLD:
+====
+if (class(x) == 'a' & class(y) != 'b') 1
+NEW:
+====
+if (inherits(x, 'a') & !inherits(y, 'b')) 1
+
+OLD:
+====
+if (y | class(x) %in% 'a') 1
+NEW:
+====
+if (y | inherits(x, 'a')) 1
+
+OLD:
+====
+if ((class(x) == 'a')) 1
+NEW:
+====
+if ((inherits(x, 'a'))) 1
+
+OLD:
+====
+if (!(class(x) != 'a')) 1
+NEW:
+====
+if (!(!inherits(x, 'a'))) 1
+
+OLD:
+====
+if (!class(x) == 'a') 1
+NEW:
+====
+if (!inherits(x, 'a')) 1
+
+OLD:
+====
+if (!class(x) != 'a') 1
+NEW:
+====
+if (!(!inherits(x, 'a'))) 1
+
+OLD:
+====
+if (y && !class(x) %notin% 'a') 1
+NEW:
+====
+if (y && !(!inherits(x, 'a'))) 1
+
+OLD:
+====
+identical(class(x), 'lm')
+NEW:
+====
+inherits(x, 'lm')
+
+OLD:
+====
+identical('lm', class(x))
+NEW:
+====
+inherits(x, 'lm')
+
+OLD:
+====
+base::identical(class(x), "lm")
+NEW:
+====
+inherits(x, "lm")
+
+OLD:
+====
+if (!identical(class(x), 'lm')) 1
+NEW:
+====
+if (!inherits(x, 'lm')) 1
