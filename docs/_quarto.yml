@@ -1,6 +1,14 @@
+quarto-required: ^2
+diagnostics:
+  Q-2-9:
+    level: off
+    reason: raw HTML in markdown is intentional across the site
 project:
   type: website
   pre-render: copy_readme.R
+  render:
+    - "**/*.qmd"
+    - "**/*.md"
 filters:
   - linkify-github-refs.lua
   - newpagelink.lua
@@ -78,7 +86,8 @@ website:
       - text: Changelog
         href: changelog.md
   sidebar:
-    - title: Rules
+    - id: rules
+      title: Rules
       style: floating
       contents:
         - rules.qmd

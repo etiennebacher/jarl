@@ -1,6 +1,6 @@
 # comparison_negation
 
-::: {.callout-note title="Added in 0.0.23" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.0.23"}
 :::
 
 ## What it does

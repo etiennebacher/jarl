@@ -1,6 +1,6 @@
 # is_numeric
 
-::: {.callout-note title="Added in 0.0.16" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.0.16"}
 :::
 
 ## What it does

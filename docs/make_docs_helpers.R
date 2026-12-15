@@ -115,9 +115,9 @@ create_rule_md <- function(rule, lints_dir) {
   rule_doc <- list(
     title = paste0("# ", rule_name, "\n"),
     version_tag = paste0(
-      "::: {.callout-note title=\"Added in ",
+      "::: {.callout-note .low-opacity title=\"Added in ",
       version_added,
-      "\" .low-opacity}\n:::"
+      "\"}\n:::"
     ),
     main_content = main_content,
     options_content = options_content,

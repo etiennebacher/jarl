@@ -1,6 +1,6 @@
 # quotes
 
-::: {.callout-note title="Added in 0.5.0" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.5.0"}
 :::
 
 ## What it does
@@ -56,7 +56,7 @@ results in early termination and a syntax error.
 
 The operation of the `quotes` rule can be customised in the [configuration file](../reference/config-file.md).
 
-The `quote`` option takes a single value (`"single"` or `"double"`)
+The `quote` option takes a single value (`"single"` or `"double"`)
 indicating the preferred quote style in the files to check. If
 `quote = "double"` and if the `"quotes"` rule is enabled, then any use of
 single quotes `'` will be reported, and vice-versa.

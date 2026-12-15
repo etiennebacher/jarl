@@ -1,6 +1,6 @@
 # list2df
 
-::: {.callout-note title="Added in 0.1.2" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.1.2"}
 :::
 
 ## What it does

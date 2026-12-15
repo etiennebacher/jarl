@@ -1,6 +1,6 @@
 # unused_object
 
-::: {.callout-note title="Added in 0.6.0" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.6.0"}
 :::
 
 ## What it does
@@ -104,11 +104,11 @@ There are two other cases to handle:
   object `x` would be reported as unused:
 
   ````markdown
-  ```{{r}}
+  ```{r}
   x <- 1
   ```
 
-  ```{{r eval = FALSE}}
+  ```{r eval = FALSE}
   print(x)
   ```
   ````

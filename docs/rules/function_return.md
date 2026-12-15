@@ -1,6 +1,6 @@
 # function_return
 
-::: {.callout-note title="Added in development version" .low-opacity}
+::: {.callout-note .low-opacity title="Added in development version"}
 :::
 
 ## What it does
