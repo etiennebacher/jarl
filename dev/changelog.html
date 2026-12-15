@@ -477,6 +477,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><p><code>duplicated_arguments</code> doesn’t error anymore if the function name is <code>NULL</code> or <code>NA</code>, which used to stop the analysis for the entire file (<a href="https://github.com/etiennebacher/jarl/issues/816" target="_blank">#816</a>).</p></li>
 <li><p>Improve robustness of <code>unused_function</code>, leading to fewer false negatives (<a href="https://github.com/etiennebacher/jarl/issues/822" target="_blank">#822</a>).</p></li>
 <li><p><code>numeric_leading_zero</code> now also reports integer literals that start with <code>.</code>, such as <code>.5e3L</code> and <code>.5L</code>, and its diagnostics show the suggested number (<a href="https://github.com/etiennebacher/jarl/issues/834" target="_blank">#834</a>, <span class="citation" data-cites="Yousa-Mirage"><a href="https://github.com/Yousa-Mirage" target="_blank">@Yousa-Mirage</a></span>).</p></li>
+<li><p><code>class_equals</code> now also reports comparisons in parentheses or combined with logical operators in <code>if</code> and <code>while</code> conditions. It doesn’t report <code>"a" %in% class(x)</code> anymore (<a href="https://github.com/etiennebacher/jarl/issues/837" target="_blank">#837</a>, <span class="citation" data-cites="Yousa-Mirage"><a href="https://github.com/Yousa-Mirage" target="_blank">@Yousa-Mirage</a></span>).</p></li>
 </ul>
 </section>
 </section>
