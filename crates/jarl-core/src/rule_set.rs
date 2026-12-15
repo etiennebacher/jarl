@@ -588,6 +588,13 @@ declare_rules! {
         fix: Unsafe,
         min_r_version: None,
     },
+    PipeCall => {
+        name: "pipe_call",
+        categories: [Read],
+        default: Disabled,
+        fix: Safe,
+        min_r_version: None,
+    },
     PipeConsistency => {
         name: "pipe_consistency",
         categories: [Read],
@@ -600,6 +607,13 @@ declare_rules! {
         categories: [Corr],
         default: Enabled,
         fix: None,
+        min_r_version: None,
+    },
+    OneCallPipe => {
+        name: "one_call_pipe",
+        categories: [Read],
+        default: Disabled,
+        fix: Safe,
         min_r_version: None,
     },
     Quotes => {

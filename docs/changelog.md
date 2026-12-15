@@ -13,6 +13,8 @@
   * `keyword_quote` (#825)
   * `list_comparison` (#572, @Yousa-Mirage)
   * `null_list` (#785, @JosephBARBIERDARNAL)
+  * `one_call_pipe` (#737, @Yousa-Mirage)
+  * `pipe_call` (#736, @Yousa-Mirage)
   * `terminal_close` (#811)
   * `todo_comment` (#739, @Yousa-Mirage)
   * `too_many_unnamed_arguments` (#552)
@@ -42,6 +44,10 @@
   `--config "lint.select = ['any_is_na']"` (#804).
 
 ### Bug fixes
+
+* Files with syntax errors no longer report `empty_file`, and the LSP now
+  publishes recovered lint diagnostics on files with syntax errors instead of
+  ignoring them (#828, @sugarzzzcccsss).
 
 * `all_equal` now also reports `all.equal()` in parentheses, in operands of
   `&&`, `||`, `&`, and `|`, at the end of a pipe, and in `isFALSE()` with a
@@ -100,6 +106,10 @@
   `if (is.null(x)) a + b else x` becomes `x %||% (a + b)` instead of
   `x %||% a + b`. There is no fix anymore when `x` contains a function call,
   because `%||%` evaluates `x` once instead of twice (#835, @Yousa-Mirage).
+
+* `class_equals` now also reports comparisons in parentheses or combined with
+  logical operators in `if` and `while` conditions. It doesn't report
+  `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
 
 ## 0.7.1
 

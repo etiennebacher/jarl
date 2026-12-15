@@ -1,0 +1,32 @@
+<script>
+// Keep the current page when switching between the stable and dev docs.
+(function () {
+  var ROOTS = ["https://jarl.etiennebacher.com/", "https://jarl.etiennebacher.com/dev/"];
+
+  document.addEventListener("DOMContentLoaded", function () {
+    // Path of the current page relative to the root of its version
+    var page = window.location.pathname.replace(/^\/(dev\/)?/, "");
+
+    document.querySelectorAll("a.dropdown-item").forEach(function (a) {
+      var root = a.getAttribute("href");
+      if (ROOTS.indexOf(root) === -1) return;
+      var target = root + page;
+      a.href = target;
+
+      // The page may not exist in the other version (e.g. a rule only in
+      // dev), so fall back to the homepage of that version.
+      a.addEventListener("click", function (e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        fetch(target, { method: "HEAD" })
+          .then(function (r) {
+            window.location.href = r.ok ? target + window.location.hash : root;
+          })
+          .catch(function () {
+            window.location.href = root;
+          });
+      });
+    });
+  });
+})();
+</script>

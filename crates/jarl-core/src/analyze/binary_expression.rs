@@ -15,6 +15,8 @@ use crate::lints::base::keyword_quote::keyword_quote::keyword_quote_assignment;
 use crate::lints::base::list_comparison::list_comparison::list_comparison;
 use crate::lints::base::nested_pipe::nested_pipe::nested_pipe;
 use crate::lints::base::nzchar::nzchar::nzchar;
+use crate::lints::base::one_call_pipe::one_call_pipe::one_call_pipe;
+use crate::lints::base::pipe_call::pipe_call::pipe_call;
 use crate::lints::base::pipe_consistency::pipe_consistency::pipe_consistency;
 use crate::lints::base::pipe_return::pipe_return::pipe_return;
 use crate::lints::base::redundant_equals::redundant_equals::redundant_equals;
@@ -69,6 +71,12 @@ pub fn binary_expression(r_expr: &RBinaryExpression, checker: &mut Checker) -> a
     }
     if checker.is_rule_enabled(Rule::NzChar) {
         checker.report_diagnostic(nzchar(r_expr)?);
+    }
+    if checker.is_rule_enabled(Rule::OneCallPipe) {
+        checker.report_diagnostic(one_call_pipe(r_expr)?);
+    }
+    if checker.is_rule_enabled(Rule::PipeCall) {
+        checker.report_diagnostic(pipe_call(r_expr)?);
     }
     if checker.is_rule_enabled(Rule::PipeConsistency) {
         checker.report_diagnostic(pipe_consistency(
