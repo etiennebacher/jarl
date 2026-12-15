@@ -63,13 +63,6 @@ jobs:
         with:
           use-public-rspm: true
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
-
-      - name: Install Quarto 2
-        run: uv tool install quarto2
-        shell: bash
-
       - name: Install R dependencies
         uses: r-lib/actions/setup-r-dependencies@v2.14.0
         with:
@@ -78,6 +71,13 @@ jobs:
             any::reactable
             any::rmarkdown
             any::yaml12
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Install Quarto 2
+        run: uv tool install quarto2
+        shell: bash
 
       - name: Set up just
         uses: extractions/setup-just@v4
