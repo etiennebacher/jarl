@@ -12,6 +12,7 @@
   * `if_switch` (#812)
   * `keyword_quote` (#825)
   * `list_comparison` (#572, @Yousa-Mirage)
+  * `negative_index` (#771, @Yousa-Mirage)
   * `null_list` (#785, @JosephBARBIERDARNAL)
   * `one_call_pipe` (#737, @Yousa-Mirage)
   * `pipe_call` (#736, @Yousa-Mirage)
