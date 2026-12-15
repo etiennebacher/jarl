@@ -45,6 +45,10 @@
 
 ### Bug fixes
 
+* Files with syntax errors no longer report `empty_file`, and the LSP now
+  publishes recovered lint diagnostics on files with syntax errors instead of
+  ignoring them (#828, @sugarzzzcccsss).
+
 * `all_equal` now also reports `all.equal()` in parentheses, in operands of
   `&&`, `||`, `&`, and `|`, at the end of a pipe, and in `isFALSE()` with a
   named argument or a pipe, as in `a |> all.equal(b) |> isFALSE()`. Its fixes
@@ -97,6 +101,10 @@
 * `numeric_leading_zero` now also reports integer literals that start with `.`,
   such as `.5e3L` and `.5L`, and its diagnostics show the suggested number
   (#834, @Yousa-Mirage).
+
+* `class_equals` now also reports comparisons in parentheses or combined with
+  logical operators in `if` and `while` conditions. It doesn't report
+  `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
 
 ## 0.7.1
 
