@@ -11,7 +11,8 @@ format:
       - styles.css
       - dark-mode.css
     include-in-header:
-      file: dark-mode-header.html
+      - file: dark-mode-header.html
+      - file: version-switcher.html
     toc: true
     toc-depth: 4
     code-copy: true

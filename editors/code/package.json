@@ -129,7 +129,7 @@
 	"dependencies": {
 		"fs-extra": "^11.4.1",
 		"p-queue": "^9.3.5",
-		"vscode-languageclient": "^11.0.0",
+		"vscode-languageclient": "^12.0.0",
 		"which": "^7.0.0"
 	},
 	"devDependencies": {
