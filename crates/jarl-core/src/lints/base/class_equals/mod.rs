@@ -59,7 +59,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (class(x) == 'character') 1
-          |     ----------------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |     ----------------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -69,7 +69,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if ('character' == class(x)) 1
-          |     ----------------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |     ----------------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -79,7 +79,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (base::class(x) == 'character') 1
-          |     ----------------------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |     ----------------------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -89,7 +89,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (class(x) %in% 'character') 1
-          |     ------------------------- When `x` has several classes, `class(x) %in% "a"` always fails in a condition.
+          |     ------------------------- `class(x) %in% "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -99,7 +99,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (class(x) != 'character') 1
-          |     ----------------------- When `x` has several classes, `class(x) != "a"` always fails in a condition.
+          |     ----------------------- `class(x) != "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `!inherits(x, "a")` instead.
         Found 1 error.
@@ -109,7 +109,7 @@ mod tests {
          --> <test>:1:8
           |
         1 | while (class(x) != 'character') 1
-          |        ----------------------- When `x` has several classes, `class(x) != "a"` always fails in a condition.
+          |        ----------------------- `class(x) != "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `!inherits(x, "a")` instead.
         Found 1 error.
@@ -119,7 +119,7 @@ mod tests {
          --> <test>:1:19
           |
         1 | if (y) 1 else if (class(x) == 'a') 2
-          |                   --------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |                   --------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -129,7 +129,7 @@ mod tests {
          --> <test>:1:7
           |
         1 | x[if (class(x) == 'foo') 1 else 2]
-          |       ----------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |       ----------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -139,7 +139,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (class(x) == 'a' && y) 1
-          |     --------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |     --------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -149,7 +149,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (class(x) %notin% 'character') 1
-          |     ---------------------------- When `x` has several classes, `class(x) %notin% "a"` always fails in a condition.
+          |     ---------------------------- `class(x) %notin% "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `!inherits(x, "a")` instead.
         Found 1 error.
@@ -159,7 +159,7 @@ mod tests {
          --> <test>:1:10
           |
         1 | if (y || class(x) %in% 'a') 1
-          |          ----------------- When `x` has several classes, `class(x) %in% "a"` always fails in a condition.
+          |          ----------------- `class(x) %in% "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -169,7 +169,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (class(x) == 'a' & y) 1
-          |     --------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |     --------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -179,7 +179,7 @@ mod tests {
          --> <test>:1:6
           |
         1 | if ((class(x) == 'a')) 1
-          |      --------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |      --------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -189,7 +189,7 @@ mod tests {
          --> <test>:1:7
           |
         1 | if (!(class(x) == 'a')) 1
-          |       --------------- When `x` has several classes, `class(x) == "a"` always fails in a condition.
+          |       --------------- `class(x) == "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -199,7 +199,7 @@ mod tests {
          --> <test>:1:6
           |
         1 | if (!class(x) != 'a') 1
-          |      --------------- When `x` has several classes, `class(x) != "a"` always fails in a condition.
+          |      --------------- `class(x) != "a"` will make the condition fail if `x` has several classes.
           |
           = help: Use `!inherits(x, "a")` instead.
         Found 1 error.
@@ -213,7 +213,7 @@ mod tests {
          --> <test>:1:18
           |
         1 | is_regression <- identical(class(x), 'lm')
-          |                  ------------------------- When `x` has several classes, `identical(class(x), "a")` is always `FALSE`.
+          |                  ------------------------- `identical(class(x), "a")` is always `FALSE` if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -223,7 +223,7 @@ mod tests {
          --> <test>:1:18
           |
         1 | is_regression <- identical('lm', class(x))
-          |                  ------------------------- When `x` has several classes, `identical(class(x), "a")` is always `FALSE`.
+          |                  ------------------------- `identical(class(x), "a")` is always `FALSE` if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -233,7 +233,7 @@ mod tests {
          --> <test>:1:5
           |
         1 | if (base::identical(class(x), 'a')) 1
-          |     ------------------------------ When `x` has several classes, `identical(class(x), "a")` is always `FALSE`.
+          |     ------------------------------ `identical(class(x), "a")` is always `FALSE` if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.
@@ -243,7 +243,7 @@ mod tests {
          --> <test>:1:9
           |
         1 | while (!identical(class(x), 'a')) 1
-          |         ------------------------ When `x` has several classes, `identical(class(x), "a")` is always `FALSE`.
+          |         ------------------------ `identical(class(x), "a")` is always `FALSE` if `x` has several classes.
           |
           = help: Use `inherits(x, "a")` instead.
         Found 1 error.

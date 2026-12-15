@@ -15,10 +15,9 @@ Checks for `class(x) == "a"`, `class(x) != "a"`, `class(x) %in% "a"`,
 
 ## Why is this bad?
 
-An R object can have several classes. Then, `class(x) == "a"` returns one
-boolean value per class, and an `if` or `while` condition fails with an
-error. Similarly, `identical(class(x), "a")` is `FALSE` as soon as `x` has
-another class.
+`class(x) == "a"` will return more than one logical value if `x` has several
+classes, making an `if` or `while` condition fail with an error. Similarly,
+`identical(class(x), "a")` is `FALSE` as soon as `x` has another class.
 
 `inherits(x, "a")` checks whether any of the classes of `x` is `"a"`.
 

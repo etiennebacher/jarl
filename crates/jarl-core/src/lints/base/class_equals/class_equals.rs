@@ -22,10 +22,9 @@ use biome_rowan::{AstNode, AstSeparatedList};
 ///
 /// ## Why is this bad?
 ///
-/// An R object can have several classes. Then, `class(x) == "a"` returns one
-/// boolean value per class, and an `if` or `while` condition fails with an
-/// error. Similarly, `identical(class(x), "a")` is `FALSE` as soon as `x` has
-/// another class.
+/// `class(x) == "a"` will return more than one logical value if `x` has several
+/// classes, making an `if` or `while` condition fail with an error. Similarly,
+/// `identical(class(x), "a")` is `FALSE` as soon as `x` has another class.
 ///
 /// `inherits(x, "a")` checks whether any of the classes of `x` is `"a"`.
 ///
@@ -116,7 +115,7 @@ pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic
     Ok(Some(Diagnostic::new(
         ViolationData::new(
             Rule::ClassEquals,
-            format!("When `x` has several classes, `{pattern}` always fails in a condition."),
+            format!("`{pattern}` will make the condition fail if `x` has several classes."),
             Some(help.to_string()),
         ),
         range,
@@ -149,7 +148,7 @@ pub fn class_identical(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diag
     Ok(Some(Diagnostic::new(
         ViolationData::new(
             Rule::ClassEquals,
-            r#"When `x` has several classes, `identical(class(x), "a")` is always `FALSE`."#
+            r#"`identical(class(x), "a")` is always `FALSE` if `x` has several classes."#
                 .to_string(),
             Some(r#"Use `inherits(x, "a")` instead."#.to_string()),
         ),
