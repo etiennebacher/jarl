@@ -7,6 +7,7 @@
 * New rules:
 
   * `apply_paste` (#563)
+  * `dollar_extraction` (#841)
   * `assignment_on_if_no_else` (#605, @christopherkenny)
   * `function_return` (#750)
   * `if_switch` (#812)
