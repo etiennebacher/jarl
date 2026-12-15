@@ -3,7 +3,7 @@ use crate::rule_set::Rule;
 use crate::utils::StatementsExt;
 use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
 use air_r_syntax::*;
-use biome_rowan::{AstNode, AstSeparatedList, Direction};
+use biome_rowan::{AstNode, AstSeparatedList};
 
 /// <!-- docs: start -->
 /// Version added: 0.0.19
@@ -185,7 +185,7 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
             if needs_parentheses(&tested) {
                 x_text = format!("({x_text})");
             }
-            let mut y_text = default_on_one_line(&default);
+            let mut y_text = default.to_trimmed_string();
             if needs_parentheses(&default) {
                 y_text = format!("({y_text})");
             }
@@ -296,40 +296,6 @@ fn is_else_branch(node: &RSyntaxNode) -> bool {
     }
     node.parent()
         .is_some_and(|parent| RElseClause::can_cast(parent.kind()))
-}
-
-/// Return the text of `default` on one line, so that it reads well after
-/// `x %||% `: `foo(\n    y\n  )` becomes `foo(y)`.
-///
-/// Line breaks inside one expression don't matter in R, except in braces,
-/// and in strings and backtick-quoted names. Keep the text as is in these cases.
-fn default_on_one_line(default: &AnyRExpression) -> String {
-    let text = default.to_trimmed_string();
-    let has_braces = default
-        .syntax()
-        .descendants()
-        .any(|node| RBracedStatements::can_cast(node.kind()));
-    let has_multiline_token = default
-        .syntax()
-        .descendants_tokens(Direction::Next)
-        .any(|token| token.text_trimmed().contains('\n'));
-    if has_braces || has_multiline_token {
-        return text;
-    }
-
-    // Join the lines with a space, except after an opening bracket and before
-    // a closing bracket or a comma.
-    let mut one_line = String::new();
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        if !one_line.is_empty()
-            && !one_line.ends_with(['(', '['])
-            && !line.starts_with([')', ']', ','])
-        {
-            one_line.push(' ');
-        }
-        one_line.push_str(line);
-    }
-    one_line
 }
 
 /// Check whether `expr` needs parentheses as an operand of `%||%`. Only `^`,
