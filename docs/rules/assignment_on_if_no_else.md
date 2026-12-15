@@ -1,6 +1,6 @@
 # assignment_on_if_no_else
 
-::: {.callout-note title="Added in development version" .low-opacity}
+::: {.callout-note .low-opacity title="Added in development version"}
 :::
 
 ## What it does

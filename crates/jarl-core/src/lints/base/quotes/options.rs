@@ -16,7 +16,7 @@ impl PreferredQuote {
 }
 
 /// <!-- docs: start -->
-/// The `quote`` option takes a single value (`"single"` or `"double"`)
+/// The `quote` option takes a single value (`"single"` or `"double"`)
 /// indicating the preferred quote style in the files to check. If
 /// `quote = "double"` and if the `"quotes"` rule is enabled, then any use of
 /// single quotes `'` will be reported, and vice-versa.

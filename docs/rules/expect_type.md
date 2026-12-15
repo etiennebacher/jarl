@@ -1,6 +1,6 @@
 # expect_type
 
-::: {.callout-note title="Added in 0.3.0" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.3.0"}
 :::
 
 ## What it does

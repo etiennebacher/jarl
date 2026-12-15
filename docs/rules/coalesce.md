@@ -1,6 +1,6 @@
 # coalesce
 
-::: {.callout-note title="Added in 0.0.19" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.0.19"}
 :::
 
 ## What it does
@@ -18,7 +18,7 @@ introduced in this version.
 
 This rule contains some automatic fixes, but only for cases where the
 branches are on a single line. For instance,
-```r,ignore
+```r
 if (is.null(x)) {
   y
 } else {
@@ -26,7 +26,7 @@ if (is.null(x)) {
 }
 ```
 would be simplified to `x %||% y`, but
-```r,ignore
+```r
 if (is.null(x)) {
   y <- 1
   y

@@ -23,7 +23,7 @@ use biome_rowan::AstNode;
 ///
 /// This rule contains some automatic fixes, but only for cases where the
 /// branches are on a single line. For instance,
-/// ```r,ignore
+/// ```r
 /// if (is.null(x)) {
 ///   y
 /// } else {
@@ -31,7 +31,7 @@ use biome_rowan::AstNode;
 /// }
 /// ```
 /// would be simplified to `x %||% y`, but
-/// ```r,ignore
+/// ```r
 /// if (is.null(x)) {
 ///   y <- 1
 ///   y

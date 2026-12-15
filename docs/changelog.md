@@ -117,7 +117,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.7.0
 
-::: {.callout-note icon=false title="Released on 2026-10-20" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2026-10-20"}
 :::
 
 ### Breaking changes
@@ -244,7 +244,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.6.0
 
-::: {.callout-note icon=false title="Released on 2026-08-24" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2026-08-24"}
 :::
 
 ### Breaking changes
@@ -400,7 +400,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.5.0
 
-::: {.callout-note icon=false title="Released on 2026-03-24" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2026-03-24"}
 :::
 
 ### Deprecations
@@ -489,7 +489,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.4.0
 
-::: {.callout-note icon=false title="Released on 2026-02-05" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2026-02-05"}
 :::
 
 ### Breaking changes
@@ -581,7 +581,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.3.0
 
-::: {.callout-note icon=false title="Released on 2025-12-17" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2025-12-17"}
 :::
 
 ### Breaking changes
@@ -628,7 +628,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.2.1
 
-::: {.callout-note icon=false title="Released on 2025-11-29" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2025-11-29"}
 :::
 
 ### Other
@@ -637,7 +637,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.2.0
 
-::: {.callout-note icon=false title="Released on 2025-11-28" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2025-11-28"}
 :::
 
 ### Breaking changes
@@ -669,7 +669,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.1.2
 
-::: {.callout-note icon=false title="Released on 2025-11-23" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2025-11-23"}
 :::
 
 ### Features
@@ -689,7 +689,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.1.1
 
-::: {.callout-note icon=false title="Released on 2025-11-20" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2025-11-20"}
 :::
 
 ### Fixes
@@ -703,7 +703,7 @@ Therefore, I release 0.7.1 so that all releases with 0.7.1 match, no matter wher
 
 ## 0.1.0
 
-::: {.callout-note icon=false title="Released on 2025-11-19" .low-opacity}
+::: {.callout-note .low-opacity icon=false title="Released on 2025-11-19"}
 :::
 
 First release (announced)

@@ -558,7 +558,7 @@
       "additionalProperties": false
     },
     "QuotesOptions": {
-      "description": "<!-- docs: start -->\nThe `quote`` option takes a single value (`\"single\"` or `\"double\"`)\nindicating the preferred quote style in the files to check. If\n`quote = \"double\"` and if the `\"quotes\"` rule is enabled, then any use of\nsingle quotes `'` will be reported, and vice-versa.\n\n### Default values\n\n```toml\nquote = \"double\"\n```\n\n### TOML settings\n\n```toml\n[lint]\n...\n\n[lint.quotes]\n# Prefer single quotes instead\nquote = \"single\"\n```\n<!-- docs: end -->",
+      "description": "<!-- docs: start -->\nThe `quote` option takes a single value (`\"single\"` or `\"double\"`)\nindicating the preferred quote style in the files to check. If\n`quote = \"double\"` and if the `\"quotes\"` rule is enabled, then any use of\nsingle quotes `'` will be reported, and vice-versa.\n\n### Default values\n\n```toml\nquote = \"double\"\n```\n\n### TOML settings\n\n```toml\n[lint]\n...\n\n[lint.quotes]\n# Prefer single quotes instead\nquote = \"single\"\n```\n<!-- docs: end -->",
       "type": "object",
       "properties": {
         "quote": {

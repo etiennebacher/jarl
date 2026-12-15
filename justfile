@@ -6,7 +6,7 @@ _default:
 document no_quarto="false":
     Rscript docs/check_pkgs.R
     Rscript docs/make_docs.R
-    @if [ "{{ no_quarto }}" != "true" ]; then (cd docs && quarto render); fi
+    @if [ "{{ no_quarto }}" != "true" ]; then (cd docs && q2 render); fi
 
 # Replace `Version added: unreleased` in rule docs with the version in
 # `crates/jarl/Cargo.toml`. Run after bumping the version, before a release.

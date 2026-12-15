@@ -1,6 +1,6 @@
 # strings_as_factors
 
-::: {.callout-note title="Added in 0.6.0" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.6.0"}
 :::
 
 ## What it does

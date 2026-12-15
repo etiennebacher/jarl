@@ -32,7 +32,8 @@ The column "Has fix" can take the following values:
 
 -   ❌ No fix
 
-```{css}
+```{=html}
+<style>
 /*| eval: true*/
 /*| echo: false*/
 .Reactable {
@@ -46,6 +47,7 @@ The column "Has fix" can take the following values:
 .rt-filter {
 	background-color: transparent !important;
 }
+</style>
 ```
 
 ```{r}

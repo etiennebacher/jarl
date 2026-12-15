@@ -1,6 +1,6 @@
 # unreachable_code
 
-::: {.callout-note title="Added in 0.4.0" .low-opacity}
+::: {.callout-note .low-opacity title="Added in 0.4.0"}
 :::
 
 ## What it does

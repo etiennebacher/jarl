@@ -35,6 +35,7 @@ rule_docs <- list.files(
 quarto_yml <- yaml12::read_yaml("docs/_quarto.yml")
 
 quarto_yml$website$sidebar <- list(list(
+  id = "rules",
   title = "Rules",
   style = "floating",
   contents = list(

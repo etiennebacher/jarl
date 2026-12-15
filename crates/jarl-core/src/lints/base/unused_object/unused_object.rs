@@ -118,11 +118,11 @@ use crate::utils::get_function_name;
 ///   object `x` would be reported as unused:
 ///
 ///   ````markdown
-///   ```{{r}}
+///   ```{r}
 ///   x <- 1
 ///   ```
 ///
-///   ```{{r eval = FALSE}}
+///   ```{r eval = FALSE}
 ///   print(x)
 ///   ```
 ///   ````

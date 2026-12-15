@@ -171,7 +171,7 @@ Print help (see a summary with `-h`).
 
 **`--log-level <LOG_LEVEL>`**
 
-The log level. One of: `error`, `warn`, `info`, `debug`, or `trace`. [default: `warn`]
+The log level. One of: `error`, `warn`, `info`, `debug`, or `trace`. \[default: `warn`\]
 
 ### Examples
 

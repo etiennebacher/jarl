@@ -63,12 +63,21 @@ jobs:
         with:
           use-public-rspm: true
 
-      - name: Set up Quarto
-        uses: quarto-dev/quarto-actions/setup@v2
-
       - name: Install R dependencies
-        run: install.packages(c("rmarkdown", "reactable", "yaml12"))
-        shell: Rscript {0}
+        uses: r-lib/actions/setup-r-dependencies@v2.14.0
+        with:
+          packages: |
+            any::fs
+            any::reactable
+            any::rmarkdown
+            any::yaml12
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Install Quarto 2
+        run: uv tool install quarto2
+        shell: bash
 
       - name: Set up just
         uses: extractions/setup-just@v4
@@ -101,12 +110,12 @@ jobs:
       - name: Render Quarto docs (dev)
         if: github.event_name != 'workflow_dispatch' || inputs.version == 'dev'
         shell: bash
-        run: quarto render docs --profile dev
+        run: q2 render docs --profile dev
 
       - name: Render Quarto docs (stable)
         if: github.event_name == 'workflow_dispatch' && inputs.version == 'stable'
         shell: bash
-        run: quarto render docs --profile stable
+        run: q2 render docs --profile stable
 
       - name: Upload rendered docs
         if: github.event_name != 'pull_request'
