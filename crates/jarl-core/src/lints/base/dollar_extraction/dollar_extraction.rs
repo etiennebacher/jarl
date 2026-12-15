@@ -31,6 +31,10 @@ use biome_rowan::AstNode;
 /// `x$name <- 1`, `x$name[1] <- 1` or `names(x$name) <- "a"`, because `$<-`
 /// doesn't do partial matching.
 ///
+/// This rule also doesn't report `$` when the result is called as a function,
+/// such as `x$method()`. This is a common way to call methods of R6 or other
+/// environment-based objects.
+///
 /// This rule has an unsafe automatic fix that replaces `x$name` with
 /// `x[["name"]]`. The fix is unsafe because some classes define their own `$`
 /// method that behaves differently from `[[`.
@@ -61,7 +65,7 @@ pub fn dollar_extraction(ast: &RExtractExpression) -> anyhow::Result<Option<Diag
         _ => return Ok(None),
     };
 
-    if is_in_assignment_target(ast) {
+    if is_in_assignment_target(ast) || is_called(ast) {
         return Ok(None);
     }
 
@@ -101,6 +105,19 @@ fn quoted_identifier(identifier: &RIdentifier) -> Option<String> {
         return None;
     }
     Some(format!("\"{name}\""))
+}
+
+/// Check whether the extraction is the function of a call, as in `x$f()`.
+///
+/// This is how R code calls methods stored in an object, such as R6 or
+/// environment-based objects. These objects rarely have a `[[` that behaves
+/// like `$`, so we don't report them.
+fn is_called(ast: &RExtractExpression) -> bool {
+    ast.syntax()
+        .parent()
+        .and_then(RCall::cast)
+        .and_then(|call| call.function().ok())
+        .is_some_and(|function| function.syntax() == ast.syntax())
 }
 
 /// Check whether the extraction is part of what an assignment modifies, as in:

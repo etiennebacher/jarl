@@ -27,6 +27,10 @@ This rule doesn't report `$` in the target of an assignment, such as
 `x$name <- 1`, `x$name[1] <- 1` or `names(x$name) <- "a"`, because `$<-`
 doesn't do partial matching.
 
+This rule also doesn't report `$` when the result is called as a function,
+such as `x$method()`. This is a common way to call methods of R6 or other
+environment-based objects.
+
 This rule has an unsafe automatic fix that replaces `x$name` with
 `x[["name"]]`. The fix is unsafe because some classes define their own `$`
 method that behaves differently from `[[`.

@@ -36,6 +36,12 @@ mod tests {
             "attr(x$a, 'b') <- 1",
             "1 -> x$a[1]",
             "f(x$a)$b <- 1",
+            // Calling the extracted element, as with R6 methods.
+            "x$f()",
+            "x$f(1, a = 2)",
+            "x$`f`()",
+            "x$'f'()",
+            "x$f()()",
         ] {
             expect_no_lint(code, "dollar_extraction", None);
         }
@@ -152,6 +158,51 @@ mod tests {
         Found 1 error.
         ");
     }
+    #[test]
+    fn test_lint_dollar_extraction_around_call() {
+        // Only the extraction that is called is skipped.
+        assert_snapshot!(snapshot_lint("x$a$f()"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a$f()
+          | --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x$f()$a"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$f()$a
+          | ------- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x$f(y$a)"), @"
+        warning: dollar_extraction
+         --> <test>:1:5
+          |
+        1 | x$f(y$a)
+          |     --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("f(x$a)"), @"
+        warning: dollar_extraction
+         --> <test>:1:3
+          |
+        1 | f(x$a)
+          |   --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+    }
+
     #[test]
     fn test_dollar_extraction_with_comments_no_fix() {
         assert_snapshot!(
