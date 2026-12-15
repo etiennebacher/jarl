@@ -71,8 +71,13 @@ jobs:
         shell: bash
 
       - name: Install R dependencies
-        run: install.packages(c("rmarkdown", "reactable", "yaml12"))
-        shell: Rscript {0}
+        uses: r-lib/actions/setup-r-dependencies@v2.14.0
+        with:
+          packages: |
+            any::fs
+            any::reactable
+            any::rmarkdown
+            any::yaml12
 
       - name: Set up just
         uses: extractions/setup-just@v4
