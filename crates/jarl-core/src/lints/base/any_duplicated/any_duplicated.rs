@@ -7,8 +7,6 @@ use crate::utils::{
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
-pub struct AnyDuplicated;
-
 /// <!-- docs: start -->
 /// Version added: 0.0.8
 ///
@@ -33,6 +31,7 @@ pub struct AnyDuplicated;
 /// ```r
 /// x <- c(1:10000, 1, NA)
 /// y <- 1:10
+///
 /// any(duplicated(x))
 /// any(duplicated(x), duplicated(y))
 /// ```
@@ -41,6 +40,7 @@ pub struct AnyDuplicated;
 /// ```r
 /// x <- c(1:10000, 1, NA)
 /// y <- 1:10
+///
 /// anyDuplicated(x) > 0
 /// anyDuplicated(x) > 0 || anyDuplicated(y) > 0
 /// ```
@@ -49,41 +49,7 @@ pub struct AnyDuplicated;
 ///
 /// See `?anyDuplicated`
 /// <!-- docs: end -->
-impl Violation for AnyDuplicated {
-    fn rule(&self) -> Rule {
-        Rule::AnyDuplicated
-    }
-    fn body(&self) -> String {
-        "`any(duplicated(...))` is inefficient.".to_string()
-    }
-    fn suggestion(&self) -> Option<String> {
-        Some("Use `anyDuplicated(...) > 0` instead.".to_string())
-    }
-}
-
-/// Assignment operators bind more loosely than `||` and `>`.
-const ASSIGNMENTS: &[RSyntaxKind] = &[
-    RSyntaxKind::ASSIGN,
-    RSyntaxKind::SUPER_ASSIGN,
-    RSyntaxKind::ASSIGN_RIGHT,
-    RSyntaxKind::SUPER_ASSIGN_RIGHT,
-    RSyntaxKind::EQUAL,
-];
-
-/// Operators that bind more loosely than `>`, except `!`.
-const LOOSER_THAN_COMPARISON: &[RSyntaxKind] = &[
-    RSyntaxKind::AND,
-    RSyntaxKind::AND2,
-    RSyntaxKind::OR,
-    RSyntaxKind::OR2,
-    RSyntaxKind::TILDE,
-    RSyntaxKind::ASSIGN,
-    RSyntaxKind::SUPER_ASSIGN,
-    RSyntaxKind::ASSIGN_RIGHT,
-    RSyntaxKind::SUPER_ASSIGN_RIGHT,
-    RSyntaxKind::EQUAL,
-];
-
+///
 /// Check `any(duplicated(x))`, also in pipes, and
 /// `any(duplicated(x), duplicated(y))`.
 pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
@@ -101,6 +67,7 @@ pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagn
         return Ok(None);
     }
 
+    // `any(duplicated(x))` => `anyDuplicated(x) > 0`
     if let Some((inner_content, outer_syntax)) =
         get_nested_functions_content(ast, fn_name, "any", "base", "duplicated", "base")?
     {
@@ -110,13 +77,31 @@ pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagn
         // `!` doesn't need them, but they make the fix easier to read:
         // `!any(duplicated(x))` => `!(anyDuplicated(x) > 0)`
         let mut fix = format!("anyDuplicated({inner_content}) > 0");
-        if is_operand_of_other_operator(&outer_syntax, LOOSER_THAN_COMPARISON) {
+        if is_operand_of_other_operator(
+            &outer_syntax,
+            &[
+                RSyntaxKind::AND,
+                RSyntaxKind::AND2,
+                RSyntaxKind::OR,
+                RSyntaxKind::OR2,
+                RSyntaxKind::TILDE,
+                RSyntaxKind::ASSIGN,
+                RSyntaxKind::SUPER_ASSIGN,
+                RSyntaxKind::ASSIGN_RIGHT,
+                RSyntaxKind::SUPER_ASSIGN_RIGHT,
+                RSyntaxKind::EQUAL,
+            ],
+        ) {
             fix = format!("({fix})");
         }
 
         let range = outer_syntax.text_trimmed_range();
         return Ok(Some(Diagnostic::new(
-            AnyDuplicated,
+            ViolationData::new(
+                Rule::AnyDuplicated,
+                "`any(duplicated(...))` is inefficient.".to_string(),
+                Some("Use `anyDuplicated(...) > 0` instead.".to_string()),
+            ),
             range,
             Fix::new(range, fix, node_contains_comments(&outer_syntax)),
         )));
@@ -130,9 +115,17 @@ pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagn
         .collect::<Vec<_>>()
         .join(" || ");
 
-    // `||` binds more loosely than all operators except assignments:
-    // `!any(duplicated(x), duplicated(y))` => `!(anyDuplicated(x) > 0 || anyDuplicated(y) > 0)`
-    if is_operand_of_other_operator(ast.syntax(), ASSIGNMENTS) {
+    // `||` binds more loosely than all operators except assignments.
+    if is_operand_of_other_operator(
+        ast.syntax(),
+        &[
+            RSyntaxKind::ASSIGN,
+            RSyntaxKind::SUPER_ASSIGN,
+            RSyntaxKind::ASSIGN_RIGHT,
+            RSyntaxKind::SUPER_ASSIGN_RIGHT,
+            RSyntaxKind::EQUAL,
+        ],
+    ) {
         fix = format!("({fix})");
     }
 
