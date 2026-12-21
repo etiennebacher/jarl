@@ -192,15 +192,14 @@ fn get_multiple_duplicated_content(ast: &RCall) -> anyhow::Result<Option<Vec<Str
 
 /// Whether `node` is the operand of an operator that isn't in `operators`.
 fn is_operand_of_other_operator(node: &RSyntaxNode, operators: &[RSyntaxKind]) -> bool {
-    let Some(parent) = node.parent() else {
-        return false;
-    };
-    let operator = if let Some(unary) = RUnaryExpression::cast_ref(&parent) {
-        unary.operator()
-    } else if let Some(binary) = RBinaryExpression::cast(parent) {
-        binary.operator()
-    } else {
-        return false;
-    };
-    !operator.is_ok_and(|operator| operators.contains(&operator.kind()))
+    let operator = node.parent().and_then(|parent| {
+        if let Some(unary) = RUnaryExpression::cast_ref(&parent) {
+            Some(unary.operator())
+        } else {
+            RBinaryExpression::cast(parent).map(|binary| binary.operator())
+        }
+    });
+    operator.is_some_and(|operator| {
+        !operator.is_ok_and(|operator| operators.contains(&operator.kind()))
+    })
 }
