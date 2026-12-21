@@ -243,6 +243,8 @@ mod tests {
                     "any(is.na(x), is.na(y), is.na(z))",
                     "any(is.na(x), base::is.na(foo(y)), na.rm = TRUE)",
                     "any(is.na(x = x), is.na(y))",
+                    "any(is.na(x), `na.rm` = TRUE)",
+                    "any(is.na(x), is.na(`x` = y), \"na.rm\" = TRUE)",
                     "!any(is.na(x), is.na(y))",
                     "any(is.na(x), is.na(y)) && z",
                     "any(is.na(x), is.na(y)) |> isTRUE()",
