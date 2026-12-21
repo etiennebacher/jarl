@@ -5,7 +5,8 @@
 
 ## What it does
 
-Checks for usage of `any(duplicated(...))`.
+Checks for usage of `any(duplicated(...))`, including
+`any(duplicated(x), duplicated(y))`.
 
 ## Why is this bad?
 
@@ -22,13 +23,19 @@ Therefore, we can replace `any(duplicated(...))` by `anyDuplicated(...) > 0`.
 
 ```r
 x <- c(1:10000, 1, NA)
+y <- 1:10
+
 any(duplicated(x))
+any(duplicated(x), duplicated(y))
 ```
 
 Use instead:
 ```r
 x <- c(1:10000, 1, NA)
+y <- 1:10
+
 anyDuplicated(x) > 0
+anyDuplicated(x) > 0 || anyDuplicated(y) > 0
 ```
 
 ## References
