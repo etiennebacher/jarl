@@ -12,7 +12,6 @@ mod tests {
     #[test]
     fn test_no_lint_any_duplicated() {
         expect_no_lint("any(x)", "any_duplicated", None);
-        expect_no_lint("any(duplicated(x), duplicated(y))", "any_duplicated", None);
         expect_no_lint("duplicated(x)", "any_duplicated", None);
         expect_no_lint("any(!duplicated(x))", "any_duplicated", None);
         expect_no_lint("any(!duplicated(foo(x)))", "any_duplicated", None);
@@ -38,6 +37,19 @@ mod tests {
             "x %>% duplicated(x = .) %>% any()",
             "x %>% duplicated(incomparables = .) %>% any()",
             "x %T>% duplicated() %>% any()",
+            // Named arguments other than `na.rm` are values of `any()`
+            "any(duplicated(x), y = TRUE)",
+            "any(duplicated(x), na = TRUE)",
+            "duplicated(x) |> any(y = TRUE)",
+            "x |> duplicated() |> any(y = TRUE)",
+            "any(duplicated(x), duplicated(y), z = TRUE)",
+            // Other unnamed arguments
+            "any(duplicated(x), y)",
+            "any(duplicated(x), duplicated(y), z)",
+            "any(duplicated(x), foo::duplicated(y))",
+            "any(duplicated(x), duplicated())",
+            "x |> any(duplicated(y), duplicated(z))",
+            "x %>% any(duplicated(y), duplicated(z))",
         ] {
             expect_no_lint(code, "any_duplicated", None);
         }
@@ -118,6 +130,19 @@ mod tests {
         "
         );
         assert_snapshot!(
+            snapshot_lint("any(duplicated(x), duplicated(y))"),
+            @"
+        warning: any_duplicated
+         --> <test>:1:1
+          |
+        1 | any(duplicated(x), duplicated(y))
+          | --------------------------------- `any(duplicated(...), duplicated(...))` is inefficient.
+          |
+          = help: Use `anyDuplicated(...) > 0 || anyDuplicated(...) > 0` instead.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
             "fix_output",
             get_fixed_text(
                 vec![
@@ -130,6 +155,34 @@ mod tests {
                     "x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()",
                     "duplicated(x) %>% any()",
                     "x %>% duplicated(incomparables = NA) %>% any()",
+                    "any(duplicated(x), `na.rm` = TRUE)",
+                    // Parentheses
+                    "n + any(duplicated(x))",
+                    "any(duplicated(x)) * 2",
+                    "-any(duplicated(x))",
+                    "!any(duplicated(x))",
+                    "y == any(duplicated(x))",
+                    "any(duplicated(x)) != y",
+                    "any(duplicated(x)) |> isFALSE()",
+                    "y == x |> duplicated() |> any()",
+                    "x |> duplicated() |> any() |> isFALSE()",
+                    "any(duplicated(x)) && y",
+                    "y || any(duplicated(x))",
+                    "z <- any(duplicated(x))",
+                    "if (any(duplicated(x))) 1",
+                    "foo(any(duplicated(x)))",
+                    "(any(duplicated(x)))",
+                    // Multiple `duplicated()` calls
+                    "any(duplicated(x), duplicated(y))",
+                    "any(duplicated(x), duplicated(y), duplicated(z))",
+                    "any(duplicated(x, fromLast = TRUE), base::duplicated(y, incomparables = NA), na.rm = TRUE)",
+                    "!any(duplicated(x), duplicated(y))",
+                    "any(duplicated(x), duplicated(y)) && z",
+                    "any(duplicated(x), duplicated(y)) |> isTRUE()",
+                    "z %in% any(duplicated(x), duplicated(y))",
+                    "if (any(duplicated(x), duplicated(y))) 1",
+                    "z <- any(duplicated(x), duplicated(y))",
+                    "foo(any(duplicated(x), duplicated(y)))",
                 ],
                 "any_duplicated",
                 None
@@ -192,6 +245,7 @@ mod tests {
                     "any(\n  # comment\n  duplicated(x)\n)",
                     "any(duplicated(\n    # comment\n    x\n  ))",
                     "any(duplicated(x)) # trailing comment",
+                    "any(\n  duplicated(x), # comment\n  duplicated(y)\n)",
                 ],
                 "any_duplicated",
                 None

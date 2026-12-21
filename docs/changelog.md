@@ -27,6 +27,8 @@
     (#761, @JosephBARBIERDARNAL).
   * `outer_negation` now reports cases with `!` both inside and outside the call (#779,
     @Yousa-Mirage).
+  * `any_duplicated` now reports `any(duplicated(x), duplicated(y))` and suggests
+    `anyDuplicated(x) > 0 || anyDuplicated(y) > 0` (@Yousa-Mirage).
 
 * Jarl handles parsing errors better, which may lead to more code being analysed
   in files with parsing errors (#762). Thanks to Davis Vaughan for his work
@@ -120,6 +122,10 @@
   `expect_no_match`, `length_levels`, and `which_grepl` don't drop arguments in
   pipes anymore. They now also report the same patterns with `%>%`
   (#845, @Yousa-Mirage).
+
+* `any_duplicated` fixes now add parentheses where needed. It also doesn't
+  report `any()` with named arguments other than `na.rm` anymore
+  (@Yousa-Mirage).
 
 ## 0.7.1
 
