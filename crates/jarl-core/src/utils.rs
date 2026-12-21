@@ -261,15 +261,11 @@ pub fn get_function_namespace_prefix(function: AnyRExpression) -> Option<String>
 /// pipe, the left operand is the only unnamed argument. In the last pattern,
 /// `content` also includes the named arguments of `inner_fn()`, as in
 /// `x, incomparables = NA` for `x |> duplicated(incomparables = NA) |> any()`.
-/// Pipes with a placeholder, `_` for `|>` and `.` for `%>%`, are skipped
-/// because the left operand isn't the first argument anymore.
+/// Pipes with a placeholder are skipped because the left operand isn't the
+/// first argument anymore.
 ///
-/// `fn_name` is the already-extracted callee name of `call`. `outer_fn()` must
-/// come from `outer_package` and `inner_fn()` from base R, either without a
-/// namespace or with one.
-///
-/// The returned `syntax_node` is the top-level node of the matched expression and should
-/// be used for the diagnostic range and comment checks.
+/// The returned `syntax_node` is the top-level node of the matched expression
+/// and should be used for the diagnostic range and comment checks.
 pub fn get_nested_functions_content(
     call: &RCall,
     fn_name: &str,
