@@ -49,4 +49,4 @@ tbl[1, "a", drop = FALSE] # tibble
 
 ## References
 
-See `?Extract.data.frame` and `?tibble::subsetting`.
+See `` ?`[.data.frame` `` and `?tibble::subsetting`.

@@ -1,6 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::get_function_name;
+use crate::utils::{argument_name, get_function_name};
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
@@ -55,7 +55,7 @@ pub struct ImplicitDrop;
 ///
 /// ## References
 ///
-/// See `?Extract.data.frame` and `?tibble::subsetting`.
+/// See `` ?`[.data.frame` `` and `?tibble::subsetting`.
 /// <!-- docs: end -->
 impl Violation for ImplicitDrop {
     fn rule(&self) -> Rule {
@@ -74,15 +74,24 @@ impl Violation for ImplicitDrop {
 pub fn implicit_drop(ast: &RSubset) -> anyhow::Result<Option<Diagnostic>> {
     let args: Vec<RArgument> = ast.arguments()?.items().into_iter().flatten().collect();
 
-    // We only look at `x[, j]` and `x[i, j]`. This skips:
-    // - `x[j]` and `x[i, j, k]` (wrong number of arguments);
-    // - calls with a named argument, such as `drop` or data.table's `by`.
-    let [i, j] = args.as_slice() else {
+    // We only look at `x[, j]` and `x[i, j]`, so we skip `x[j]` and
+    // `x[i, j, k]`.
+    let [first, second] = args.as_slice() else {
         return Ok(None);
     };
-    if i.name_clause().is_some() || j.name_clause().is_some() {
-        return Ok(None);
-    }
+
+    // Find `j` the way `[.data.frame` does: a named argument takes its slot,
+    // and an unnamed one fills the slot left. For example, `x[j = "a", 1]`
+    // selects column `"a"` in row 1. We skip calls with any other name, such
+    // as `drop` or data.table's `by`, and calls that repeat a name.
+    let j = match (
+        argument_name(first).as_deref(),
+        argument_name(second).as_deref(),
+    ) {
+        (None | Some("i"), None | Some("j")) => second,
+        (Some("j"), None | Some("i")) | (None, Some("i")) => first,
+        _ => return Ok(None),
+    };
     let Some(j) = j.value() else {
         return Ok(None);
     };

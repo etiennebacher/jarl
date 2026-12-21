@@ -25,8 +25,13 @@ mod tests {
         expect_no_lint("x[1, ]", "implicit_drop", None);
         expect_no_lint("x[, 1, 2]", "implicit_drop", None);
         expect_no_lint("x[[, 'a']]", "implicit_drop", None);
-        expect_no_lint("x[, j = 'a']", "implicit_drop", None);
-        expect_no_lint("x[i = 1, 'a']", "implicit_drop", None);
+        expect_no_lint("x[i = 1, ]", "implicit_drop", None);
+        expect_no_lint("x[j = , i = 1]", "implicit_drop", None);
+
+        // Names that aren't `i` or `j`, or that repeat.
+        expect_no_lint("x[, by = 'a']", "implicit_drop", None);
+        expect_no_lint("x[i = 1, i = 'a']", "implicit_drop", None);
+        expect_no_lint("x[j = 1, j = 'a']", "implicit_drop", None);
 
         // `j` surely selects more than one column.
         expect_no_lint("x[, c('a', 'b')]", "implicit_drop", None);
@@ -42,6 +47,8 @@ mod tests {
         expect_no_lint("x[, c('a', 'b', )]", "implicit_drop", None);
         expect_no_lint("x[1, c('a', 'b')]", "implicit_drop", None);
         expect_no_lint("x[x$a > 1, 2:3]", "implicit_drop", None);
+        expect_no_lint("x[j = c('a', 'b'), ]", "implicit_drop", None);
+        expect_no_lint("x[c('a', 'b'), i = 1]", "implicit_drop", None);
 
         // data.table syntax.
         expect_no_lint("x[, .(a, b)]", "implicit_drop", None);
@@ -154,6 +161,85 @@ mod tests {
           |
         1 | x[1:3, 2]
           | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        // Named `i` and `j`, in any order.
+        assert_snapshot!(
+            snapshot_lint("x[, j = 'a']"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[, j = 'a']
+          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("x[i = 1, 'a']"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[i = 1, 'a']
+          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("x[i = 1, j = 'a']"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[i = 1, j = 'a']
+          | ----------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("x[j = 'a', ]"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[j = 'a', ]
+          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("x[j = 'a', i = 1]"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[j = 'a', i = 1]
+          | ----------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("x['a', i = 1]"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x['a', i = 1]
+          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
