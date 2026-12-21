@@ -114,7 +114,7 @@
 * `any_duplicated`, `any_is_na`, `condition_message`, `expect_match`,
   `expect_no_match`, `length_levels`, and `which_grepl` don't drop arguments in
   pipes anymore. They now also report the same patterns with `%>%`
-  (@Yousa-Mirage).
+  (#845, @Yousa-Mirage).
 
 ## 0.7.1
 
