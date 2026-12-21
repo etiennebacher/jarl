@@ -12,7 +12,6 @@ mod tests {
     #[test]
     fn test_no_lint_any_na() {
         expect_no_lint("any(x)", "any_is_na", None);
-        expect_no_lint("any(is.na(x), is.na(y))", "any_is_na", None);
         expect_no_lint("is.na(x)", "any_is_na", None);
         expect_no_lint("any(!is.na(x))", "any_is_na", None);
         expect_no_lint("any(!is.na(foo(x)))", "any_is_na", None);
@@ -36,6 +35,21 @@ mod tests {
             "is.na(x) %>% any(na.rm = .)",
             "x %T>% is.na() %>% any()",
             "is.na(x) %T>% any()",
+            // Named arguments other than `na.rm` are values of `any()`
+            "any(is.na(x), y = TRUE)",
+            "any(is.na(x), na = TRUE)",
+            "is.na(x) |> any(y = TRUE)",
+            "x |> is.na() |> any(y = TRUE)",
+            "any(is.na(x), is.na(y), z = TRUE)",
+            // Other unnamed arguments
+            "any(is.na(x), y)",
+            "any(is.na(x), is.na(y), z)",
+            "any(is.na(x), foo::is.na(y))",
+            "any(is.na(x), is.na(y, z))",
+            "any(is.na(x), is.na(foo = y))",
+            "any(is.na(x), is.na())",
+            "x |> any(is.na(y), is.na(z))",
+            "x %>% any(is.na(y), is.na(z))",
         ] {
             expect_no_lint(code, "any_is_na", None);
         }
@@ -92,6 +106,19 @@ mod tests {
           | --------------------------- `any(is.na(...))` is inefficient.
           |
           = help: Use `anyNA(...)` instead.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("any(is.na(x), is.na(y))"),
+            @"
+        warning: any_is_na
+         --> <test>:1:1
+          |
+        1 | any(is.na(x), is.na(y))
+          | ----------------------- `any(is.na(...), is.na(...))` is inefficient.
+          |
+          = help: Use `anyNA(...) || anyNA(...)` instead.
         Found 1 error.
         "
         );
@@ -181,6 +208,16 @@ mod tests {
                     "is.na(x) %>% any()",
                     "x %>% is.na() %>% any()",
                     "x %>% is.na() |> any()",
+                    "any(is.na(x), is.na(y))",
+                    "any(is.na(x), is.na(y), is.na(z))",
+                    "any(is.na(x), base::is.na(foo(y)), na.rm = TRUE)",
+                    "any(is.na(x = x), is.na(y))",
+                    "!any(is.na(x), is.na(y))",
+                    "any(is.na(x), is.na(y)) && z",
+                    "any(is.na(x), is.na(y)) |> isTRUE()",
+                    "if (any(is.na(x), is.na(y))) 1",
+                    "z <- any(is.na(x), is.na(y))",
+                    "foo(any(is.na(x), is.na(y)))",
                 ],
                 "any_is_na",
                 None
@@ -258,6 +295,7 @@ methods::new("Example", has_na = any(is.na(d)))@has_na"#
                     "any(\n  # comment\n  is.na(x)\n)",
                     "any(is.na(\n    # comment\n    x\n  ))",
                     "NA %notin%\n  # comment\n  x",
+                    "any(\n  is.na(x), # comment\n  is.na(y)\n)",
                     "any(is.na(x)) # trailing comment",
                 ],
                 "any_is_na",

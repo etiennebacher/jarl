@@ -25,8 +25,10 @@
 
   * The `seq2` rule now also reports `seq_len(length(...))` and suggests `seq_along(...)`
     (#761, @JosephBARBIERDARNAL).
-  * `outer_negation` now reports cases with `!` both inside and outside the call (#779,
-    @Yousa-Mirage).
+  * `outer_negation` now reports cases with `!` both inside and outside the
+    call (#779, @Yousa-Mirage).
+  * `any_is_na` now reports `any(is.na(x), is.na(y))` and suggests
+    `anyNA(x) || anyNA(y)` (#759, @Yousa-Mirage).
 
 * Jarl handles parsing errors better, which may lead to more code being analysed
   in files with parsing errors (#762). Thanks to Davis Vaughan for his work
@@ -120,6 +122,12 @@
   `expect_no_match`, `length_levels`, and `which_grepl` don't drop arguments in
   pipes anymore. They now also report the same patterns with `%>%`
   (#845, @Yousa-Mirage).
+
+* `any_is_na` doesn't report `any()` with named arguments other than `na.rm`
+  anymore, because they are values to check, as in `any(is.na(x), y = TRUE)`.
+  It also doesn't fix `NA %in% x` and `NA %notin% x` anymore, because they
+  differ from `anyNA(x)` when `x` is a data frame or contains `NaN`
+  (@Yousa-Mirage).
 
 ## 0.7.1
 
