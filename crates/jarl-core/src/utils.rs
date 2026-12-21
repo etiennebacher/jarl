@@ -362,8 +362,9 @@ pub fn get_nested_functions_content(
 }
 
 /// Check whether `call` calls `name` from `package`, without a namespace or
-/// with `package::`.
-fn is_function_from(call: &RCall, name: &str, package: &str) -> Result<bool> {
+/// with `package::`, e.g. `is.null(x)` or `base::is.null(x)` for
+/// `is_function_from(call, "is.null", "base")`.
+pub fn is_function_from(call: &RCall, name: &str, package: &str) -> Result<bool> {
     let function = call.function()?;
     Ok(get_function_name(function.clone()) == name
         && get_function_namespace_prefix(function)

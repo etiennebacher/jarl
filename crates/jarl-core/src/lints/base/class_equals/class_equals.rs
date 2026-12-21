@@ -1,8 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{
-    get_arg_by_position, get_function_name, get_function_namespace_prefix, node_contains_comments,
-};
+use crate::utils::{get_arg_by_position, is_function_from, node_contains_comments};
 use crate::utils_ast::AstNodeExt;
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
@@ -124,7 +122,7 @@ pub fn class_equals(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic
 }
 
 pub fn class_identical(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
-    if fn_name != "identical" || !is_base_function(ast, "identical")? {
+    if fn_name != "identical" || !is_function_from(ast, "identical", "base")? {
         return Ok(None);
     }
 
@@ -171,7 +169,7 @@ fn class_comparison(
         return Ok(None);
     };
     let is_string = matches!(name, AnyRExpression::AnyRValue(AnyRValue::RStringValue(_)));
-    if !is_string || !is_base_function(call, "class")? {
+    if !is_string || !is_function_from(call, "class", "base")? {
         return Ok(None);
     }
 
@@ -184,13 +182,6 @@ fn class_comparison(
     let x = unwrap_or_return_none!(argument.value());
 
     Ok(Some((x.to_trimmed_string(), name.to_trimmed_string())))
-}
-
-/// Accept an unqualified call to `name` or one qualified with `base::`.
-fn is_base_function(call: &RCall, name: &str) -> anyhow::Result<bool> {
-    let function = call.function()?;
-    Ok(get_function_name(function.clone()) == name
-        && get_function_namespace_prefix(function).is_none_or(|prefix| prefix == "base::"))
 }
 
 /// Check whether `expression` is in the condition of an `if` or `while` statement,
