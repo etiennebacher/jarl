@@ -28,7 +28,7 @@
   * `outer_negation` now reports cases with `!` both inside and outside the
     call (#779, @Yousa-Mirage).
   * `any_is_na` now reports `any(is.na(x), is.na(y))` and suggests
-    `anyNA(x) || anyNA(y)` (#759, @Yousa-Mirage).
+    `anyNA(x) || anyNA(y)` (#848, @Yousa-Mirage).
 
 * Jarl handles parsing errors better, which may lead to more code being analysed
   in files with parsing errors (#762). Thanks to Davis Vaughan for his work
@@ -124,10 +124,9 @@
   (#845, @Yousa-Mirage).
 
 * `any_is_na` doesn't report `any()` with named arguments other than `na.rm`
-  anymore, because they are values to check, as in `any(is.na(x), y = TRUE)`.
-  It also doesn't fix `NA %in% x` and `NA %notin% x` anymore, because they
-  differ from `anyNA(x)` when `x` is a data frame or contains `NaN`
-  (@Yousa-Mirage).
+  now. It also doesn't fix `NA %in% x` and `NA %notin% x` anymore, because they
+  may differ from `anyNA(x)` when `x` is a data frame or contains `NaN`
+  (#848, @Yousa-Mirage).
 
 ## 0.7.1
 
