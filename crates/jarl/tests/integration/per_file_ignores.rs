@@ -35,9 +35,9 @@ select = ["any_is_na"]
      --> bar.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -84,9 +84,9 @@ select = ["any_is_na"]
      --> bar.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -136,9 +136,9 @@ select = ["any_is_na"]
      --> R/foo.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -189,9 +189,9 @@ select = ["any_is_na", "any_duplicated"]
      --> src/bar.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────

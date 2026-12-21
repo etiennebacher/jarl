@@ -12,15 +12,16 @@ use biome_rowan::{AstNode, AstSeparatedList};
 ///
 /// ## What it does
 ///
-/// Checks for usage of `any(is.na(...))`, `NA %in% x`, and `NA %notin% x`.
+/// Checks for usage of `any(is.na(x))`, `NA %in% x`, and `NA %notin% x`.
 ///
 /// ## Why is this bad?
 ///
-/// While both cases are valid R code, the base R function `anyNA()` is more
-/// efficient (both in speed and memory used).
+/// `anyNA(x)` is faster and uses less memory than `any(is.na(x))` and
+/// `NA %in% x`. This is because `anyNA(x)` doesn't need to build a new
+/// logical vector as long as `x`, and it stops at the first missing value.
 ///
 /// Jarl doesn't fix `NA %in% x` and `NA %notin% x` because they can give a
-/// different result than `anyNA(x)`: `%in%` compares `NA` to whole columns
+/// different result from `anyNA(x)`. `%in%` compares `NA` to whole columns
 /// when `x` is a data frame, and doesn't match `NaN`.
 ///
 /// ## Example
@@ -28,8 +29,10 @@ use biome_rowan::{AstNode, AstSeparatedList};
 /// ```r
 /// x <- c(1:10000, NA)
 /// y <- c(1:10000)
+///
 /// any(is.na(x))
 /// any(is.na(x), is.na(y))
+///
 /// NA %in% x
 /// NA %notin% x
 /// ```
@@ -38,8 +41,11 @@ use biome_rowan::{AstNode, AstSeparatedList};
 /// ```r
 /// x <- c(1:10000, NA)
 /// y <- c(1:10000)
+///
 /// anyNA(x)
 /// anyNA(x) || anyNA(y)
+///
+/// anyNA(x)
 /// !anyNA(x)
 /// ```
 ///
@@ -47,6 +53,8 @@ use biome_rowan::{AstNode, AstSeparatedList};
 ///
 /// See `?anyNA`
 /// <!-- docs: end -->
+///
+/// Check `any(is.na(x))`, also in pipes, and `any(is.na(x), is.na(y))`.
 pub fn any_is_na(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
     if fn_name != "any" {
         return Ok(None);
@@ -62,6 +70,7 @@ pub fn any_is_na(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
         return Ok(None);
     }
 
+    // `any(is.na(x))` => `anyNA(x)`
     if let Some((inner_content, outer_syntax)) =
         get_nested_functions_content(ast, fn_name, "any", "base", "is.na", "base")?
     {
@@ -69,8 +78,8 @@ pub fn any_is_na(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
         return Ok(Some(Diagnostic::new(
             ViolationData::new(
                 Rule::AnyIsNa,
-                "`any(is.na(...))` is inefficient.".to_string(),
-                Some("Use `anyNA(...)` instead.".to_string()),
+                "`any(is.na(x))` is inefficient.".to_string(),
+                Some("Use `anyNA(x)` instead.".to_string()),
             ),
             range,
             Fix::new(
@@ -115,8 +124,8 @@ pub fn any_is_na(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
     Ok(Some(Diagnostic::new(
         ViolationData::new(
             Rule::AnyIsNa,
-            "`any(is.na(...), is.na(...))` is inefficient.".to_string(),
-            Some("Use `anyNA(...) || anyNA(...)` instead.".to_string()),
+            "`any(is.na(x), is.na(y))` is inefficient.".to_string(),
+            Some("Use `anyNA(x) || anyNA(y)` instead.".to_string()),
         ),
         range,
         Fix::new(range, fix, node_contains_comments(ast.syntax())),
@@ -137,7 +146,9 @@ fn get_multiple_is_na_content(ast: &RCall) -> anyhow::Result<Option<Vec<String>>
                 .right()
                 .is_ok_and(|right| right.syntax() == ast.syntax())
                 && binary.operator().is_ok_and(|operator| {
-                    matches!(operator.kind(), RSyntaxKind::PIPE | RSyntaxKind::SPECIAL)
+                    operator.kind() == RSyntaxKind::PIPE
+                        || (operator.kind() == RSyntaxKind::SPECIAL
+                            && operator.text_trimmed() == "%>%")
                 })
         })
     {
@@ -145,6 +156,7 @@ fn get_multiple_is_na_content(ast: &RCall) -> anyhow::Result<Option<Vec<String>>
     }
 
     let unnamed_args = get_unnamed_args(&ast.arguments()?.items());
+    // At least two `is.na()` calls are needed to use `||` in the fix.
     if unnamed_args.len() < 2 {
         return Ok(None);
     }
@@ -173,6 +185,7 @@ fn get_multiple_is_na_content(ast: &RCall) -> anyhow::Result<Option<Vec<String>>
     Ok(Some(contents))
 }
 
+/// Check `NA %in% x` and `NA %notin% x`.
 pub fn any_is_na_2(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic>> {
     let RBinaryExpressionFields { left, operator, right } = ast.as_fields();
 

@@ -54,7 +54,7 @@ suite("Code Actions Test Suite", () => {
 			const action = await applyAction(
 				doc,
 				diagnostic.range,
-				"Fix: `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.",
+				"Fix: `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.",
 			);
 			assert.strictEqual(
 				action.kind?.value,

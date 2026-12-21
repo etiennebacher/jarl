@@ -22,9 +22,9 @@ fn test_config_override_without_jarl_toml() -> anyhow::Result<()> {
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -64,9 +64,9 @@ fn test_config_override_keeps_other_options_of_jarl_toml() -> anyhow::Result<()>
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: undesirable_operator
      --> test.R:3:2
@@ -264,9 +264,9 @@ fn test_config_file_and_overrides() -> anyhow::Result<()> {
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_duplicated
      --> test.R:2:1
@@ -315,9 +315,9 @@ fn test_config_file_relative_paths_resolved_from_cwd() -> anyhow::Result<()> {
      --> R/kept.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -386,7 +386,7 @@ fn test_config_with_stdin() -> anyhow::Result<()> {
     success: false
     exit_code: 1
     ----- stdout -----
-    foo.R [1:1] any_is_na `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.
+    foo.R [1:1] any_is_na `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.
 
     ── Summary ──────────────────────────────────────
     Found 1 error.

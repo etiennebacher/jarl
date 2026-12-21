@@ -33,9 +33,9 @@ foo <- function(x) x
      --> R/test.R:4:4
       |
     4 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -76,9 +76,9 @@ foo <- function(x) x
      --> R/test.R:3:4
       |
     3 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -204,17 +204,17 @@ bar <- function(y) y
      --> R/test.R:3:4
       |
     3 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_is_na
      --> R/test.R:8:4
       |
     8 | #' any(is.na(y))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -348,9 +348,9 @@ foo <- function(x) x
      --> R/test.R:4:4
       |
     4 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -394,9 +394,9 @@ foo <- function(x) x
      --> R/test.R:4:4
       |
     4 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -441,17 +441,17 @@ foo <- function(x) x
      --> R/test.R:3:4
       |
     3 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_is_na
      --> R/test.R:5:4
       |
     5 | #' any(is.na(y))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -503,9 +503,9 @@ f <- function() 1
      --> R/test.R:5:4
       |
     5 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -656,9 +656,9 @@ foo <- function(x) x
      --> R/test.R:3:5
       |
     3 | ##' any(is.na(x))
-      |     ------------- `any(is.na(...))` is inefficient.
+      |     ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -754,9 +754,9 @@ foo <- function(x) x
      --> R/test.R:4:4
       |
     4 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -1185,9 +1185,9 @@ foo <- function(x) x
      --> R/test.R:3:4
       |
     3 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -1233,9 +1233,9 @@ foo <- function(x) x
      --> R/test.R:3:4
       |
     3 | #' any(is.na(x))
-      |    ------------- `any(is.na(...))` is inefficient.
+      |    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -1347,9 +1347,9 @@ ignore-roxygen = [\"any_is_na\", \"unused_object\"]
      --> R/test.R:5:20
       |
     5 | foo <- function(x) any(is.na(x))
-      |                    ------------- `any(is.na(...))` is inefficient.
+      |                    ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────

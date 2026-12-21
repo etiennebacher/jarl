@@ -65,9 +65,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | any(is.na(x))
-          | ------------- `any(is.na(...))` is inefficient.
+          | ------------- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("any(is.na(foo(x)))"), @"
@@ -75,9 +75,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | any(is.na(foo(x)))
-          | ------------------ `any(is.na(...))` is inefficient.
+          | ------------------ `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("base::any(is.na(foo(x)))"), @"
@@ -85,9 +85,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | base::any(is.na(foo(x)))
-          | ------------------------ `any(is.na(...))` is inefficient.
+          | ------------------------ `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("any(is.na(x), na.rm = TRUE)"), @"
@@ -95,9 +95,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | any(is.na(x), na.rm = TRUE)
-          | --------------------------- `any(is.na(...))` is inefficient.
+          | --------------------------- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("any(is.na(x), is.na(y))"), @"
@@ -105,9 +105,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | any(is.na(x), is.na(y))
-          | ----------------------- `any(is.na(...), is.na(...))` is inefficient.
+          | ----------------------- `any(is.na(x), is.na(y))` is inefficient.
           |
-          = help: Use `anyNA(...) || anyNA(...)` instead.
+          = help: Use `anyNA(x) || anyNA(y)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("NA %in% x"), @"
@@ -136,9 +136,9 @@ mod tests {
           |
         1 | / is.na(x) |> 
         2 | |  any()
-          | |______- `any(is.na(...))` is inefficient.
+          | |______- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x |> \n is.na() |> \n any()"), @"
@@ -148,9 +148,9 @@ mod tests {
         1 | / x |> 
         2 | |  is.na() |> 
         3 | |  any()
-          | |______- `any(is.na(...))` is inefficient.
+          | |______- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("foo(x) |> \n is.na() |> \n any()"), @"
@@ -160,9 +160,9 @@ mod tests {
         1 | / foo(x) |> 
         2 | |  is.na() |> 
         3 | |  any()
-          | |______- `any(is.na(...))` is inefficient.
+          | |______- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("x %>% is.na() %>% any()"), @"
@@ -170,9 +170,9 @@ mod tests {
          --> <test>:1:1
           |
         1 | x %>% is.na() %>% any()
-          | ----------------------- `any(is.na(...))` is inefficient.
+          | ----------------------- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint("list(has_na = any(is.na(a)))[1]"), @"
@@ -180,9 +180,9 @@ mod tests {
          --> <test>:1:15
           |
         1 | list(has_na = any(is.na(a)))[1]
-          |               ------------- `any(is.na(...))` is inefficient.
+          |               ------------- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(snapshot_lint(r#"list(has_na = any(is.na(b)))[["has_na"]]"#), @r#"
@@ -190,9 +190,9 @@ mod tests {
          --> <test>:1:15
           |
         1 | list(has_na = any(is.na(b)))[["has_na"]]
-          |               ------------- `any(is.na(...))` is inefficient.
+          |               ------------- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         "#);
         assert_snapshot!(snapshot_lint("list(has_na = any(is.na(c)))$has_na"), @"
@@ -200,9 +200,9 @@ mod tests {
          --> <test>:1:15
           |
         1 | list(has_na = any(is.na(c)))$has_na
-          |               ------------- `any(is.na(...))` is inefficient.
+          |               ------------- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         ");
         assert_snapshot!(
@@ -212,9 +212,9 @@ mod tests {
          --> <test>:1:34
           |
         1 | methods::new("Example", has_na = any(is.na(d)))@has_na
-          |                                  ------------- `any(is.na(...))` is inefficient.
+          |                                  ------------- `any(is.na(x))` is inefficient.
           |
-          = help: Use `anyNA(...)` instead.
+          = help: Use `anyNA(x)` instead.
         Found 1 error.
         "#
         );
@@ -251,6 +251,7 @@ mod tests {
                     "if (any(is.na(x), is.na(y))) 1",
                     "z <- any(is.na(x), is.na(y))",
                     "foo(any(is.na(x), is.na(y)))",
+                    "z %in% any(is.na(x), is.na(y))",
                 ],
                 "any_is_na",
                 None
