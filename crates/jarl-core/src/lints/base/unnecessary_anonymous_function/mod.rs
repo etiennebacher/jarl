@@ -156,6 +156,7 @@ mod tests {
         expect_no_lint("mapply(function(xi, yi) foo(xi, yi), x)", rule, None);
         // `foo()` may not have a formal named `y`
         expect_no_lint("mapply(function(xi, y) foo(xi, y), x, y = z)", rule, None);
+        expect_no_lint("mapply(function(xi, y) foo(xi, y), x, \"y\" = z)", rule, None);
         // `y` may not be the second formal of `foo()`
         expect_no_lint("mapply(function(xi, y) foo(xi, y = y), x, z)", rule, None);
         expect_no_lint(
