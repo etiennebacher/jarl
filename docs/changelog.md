@@ -113,7 +113,7 @@
 
 * `dplyr_filter_out`, `dplyr_group_by_ungroup`, and `rep_times_ignored` now
   recognize argument names in backticks or quotes, such as `` `.by` = grp ``
-  (@Yousa-Mirage).
+  (#847, @Yousa-Mirage).
 
 ## 0.7.1
 
