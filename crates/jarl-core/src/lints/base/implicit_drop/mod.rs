@@ -43,6 +43,13 @@ mod tests {
         expect_no_lint("x[, c(1:2)]", "implicit_drop", None);
         expect_no_lint("x[, c(1, 3:4)]", "implicit_drop", None);
         expect_no_lint("x[, c('a', c('b', 'c'))]", "implicit_drop", None);
+        // Items we can't count only add columns.
+        expect_no_lint("x[, c(foo(y), 'a', 'b')]", "implicit_drop", None);
+        expect_no_lint("x[, c(foo(y), 1, 2)]", "implicit_drop", None);
+        expect_no_lint("x[, c(y, 1:2)]", "implicit_drop", None);
+        expect_no_lint("x[, c(TRUE, 1, 2)]", "implicit_drop", None);
+        expect_no_lint("x[, c(-1, 'a', 'b')]", "implicit_drop", None);
+        expect_no_lint("x[, c(character(0), 'a', 'b')]", "implicit_drop", None);
         // R fails on the empty argument, but that's not about `drop`.
         expect_no_lint("x[, c('a', 'b', )]", "implicit_drop", None);
         expect_no_lint("x[1, c('a', 'b')]", "implicit_drop", None);

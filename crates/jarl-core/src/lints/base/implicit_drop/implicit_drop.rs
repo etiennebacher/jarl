@@ -155,26 +155,23 @@ fn min_known_length(expr: &AnyRExpression) -> usize {
             }
             (to - from).abs().floor() as usize + 1
         }
-        // `c(...)` has as many elements as its arguments together, as long as
-        // we can count each of them. We skip empty arguments: R fails on them
-        // (`c("a", "b", )`), and that error isn't what this rule is about.
+        // In `c(...)`, we only count elements whose length we know is > 0, e.g.
+        // `"a"` or `1:3`. Any other item counts as 0, because it may have length
+        // 0, such as `character(0)`.
+        //
+        // We also skip empty arguments: R fails on them (`c("a", "b", )`), and
+        // that error isn't what this rule is about.
         AnyRExpression::RCall(call) => {
             if !call.function().is_ok_and(|f| get_function_name(f) == "c") {
                 return 0;
             }
             let Ok(args) = call.arguments() else { return 0 };
-            let mut total = 0;
-            for arg in args.items().into_iter().flatten() {
-                let Some(value) = arg.value() else {
-                    continue;
-                };
-                let n = min_known_length(&value);
-                if n == 0 {
-                    return 0;
-                }
-                total += n;
-            }
-            total
+            args.items()
+                .into_iter()
+                .flatten()
+                .filter_map(|arg| arg.value())
+                .map(|value| min_known_length(&value))
+                .sum()
         }
         _ => 0,
     }
