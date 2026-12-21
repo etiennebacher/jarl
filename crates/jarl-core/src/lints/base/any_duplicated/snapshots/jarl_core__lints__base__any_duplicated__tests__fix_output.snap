@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/any_duplicated/mod.rs
-expression: "get_fixed_text(vec![\"any(duplicated(x))\", \"any(duplicated(foo(x)))\",\n\"any(duplicated(x), na.rm = TRUE)\", \"base::any(base::duplicated(x))\",\n\"x |> duplicated(incomparables = NA) |> any()\",\n\"x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()\",\n\"duplicated(x) %>% any()\", \"x %>% duplicated(incomparables = NA) %>% any()\",\n\"any(duplicated(x), `na.rm` = TRUE)\", \"n + any(duplicated(x))\",\n\"any(duplicated(x)) * 2\", \"-any(duplicated(x))\", \"!any(duplicated(x))\",\n\"y == any(duplicated(x))\", \"any(duplicated(x)) != y\",\n\"any(duplicated(x)) |> isFALSE()\", \"y == x |> duplicated() |> any()\",\n\"x |> duplicated() |> any() |> isFALSE()\", \"any(duplicated(x)) && y\",\n\"y || any(duplicated(x))\", \"z <- any(duplicated(x))\",\n\"if (any(duplicated(x))) 1\", \"foo(any(duplicated(x)))\",\n\"(any(duplicated(x)))\", \"any(duplicated(x), duplicated(y))\",\n\"any(duplicated(x), duplicated(y), duplicated(z))\",\n\"any(duplicated(x, fromLast = TRUE), base::duplicated(y, incomparables = NA), na.rm = TRUE)\",\n\"!any(duplicated(x), duplicated(y))\",\n\"any(duplicated(x), duplicated(y)) && z\",\n\"any(duplicated(x), duplicated(y)) |> isTRUE()\",\n\"z %in% any(duplicated(x), duplicated(y))\",\n\"if (any(duplicated(x), duplicated(y))) 1\",\n\"z <- any(duplicated(x), duplicated(y))\",\n\"foo(any(duplicated(x), duplicated(y)))\",], \"any_duplicated\", None)"
+expression: "get_fixed_text(vec![\"any(duplicated(x))\", \"any(duplicated(foo(x)))\",\n\"any(duplicated(x), na.rm = TRUE)\", \"base::any(base::duplicated(x))\",\n\"duplicated(x) |>\\n  any()\", \"x |>\\n  duplicated() |>\\n  any()\",\n\"x |> duplicated(incomparables = NA) |> any()\",\n\"x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()\",\n\"duplicated(x) %>% any()\", \"x %>% duplicated(incomparables = NA) %>% any()\",\n\"any(duplicated(x), `na.rm` = TRUE)\", \"n + any(duplicated(x))\",\n\"any(duplicated(x)) * 2\", \"-any(duplicated(x))\", \"!any(duplicated(x))\",\n\"y == any(duplicated(x))\", \"any(duplicated(x)) != y\",\n\"any(duplicated(x)) |> isFALSE()\", \"y == x |> duplicated() |> any()\",\n\"x |> duplicated() |> any() |> isFALSE()\", \"any(duplicated(x)) && y\",\n\"y || any(duplicated(x))\", \"z <- any(duplicated(x))\",\n\"if (any(duplicated(x))) 1\", \"foo(any(duplicated(x)))\",\n\"(any(duplicated(x)))\", \"any(duplicated(x), duplicated(y))\",\n\"any(duplicated(x), duplicated(y), duplicated(z))\",\n\"any(duplicated(x, fromLast = TRUE), base::duplicated(y, incomparables = NA), na.rm = TRUE)\",\n\"!any(duplicated(x), duplicated(y))\",\n\"any(duplicated(x), duplicated(y)) && z\",\n\"any(duplicated(x), duplicated(y)) |> isTRUE()\",\n\"z %in% any(duplicated(x), duplicated(y))\",\n\"if (any(duplicated(x), duplicated(y))) 1\",\n\"z <- any(duplicated(x), duplicated(y))\",\n\"foo(any(duplicated(x), duplicated(y)))\",], \"any_duplicated\", None)"
 ---
 OLD:
 ====
@@ -26,6 +26,23 @@ anyDuplicated(x) > 0
 OLD:
 ====
 base::any(base::duplicated(x))
+NEW:
+====
+anyDuplicated(x) > 0
+
+OLD:
+====
+duplicated(x) |>
+  any()
+NEW:
+====
+anyDuplicated(x) > 0
+
+OLD:
+====
+x |>
+  duplicated() |>
+  any()
 NEW:
 ====
 anyDuplicated(x) > 0
