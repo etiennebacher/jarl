@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/length_levels/mod.rs
-expression: "get_fixed_text(vec![\"2:length(levels(x))\", \"2:length(levels(foo(a)))\",],\n\"length_levels\", None)"
+expression: "get_fixed_text(vec![\"2:length(levels(x))\", \"2:length(levels(foo(a)))\",\n\"base::length(base::levels(x))\", \"x |> base::levels() |> base::length()\",],\n\"length_levels\", None)"
 ---
 OLD:
 ====
@@ -15,3 +15,17 @@ OLD:
 NEW:
 ====
 2:nlevels(foo(a))
+
+OLD:
+====
+base::length(base::levels(x))
+NEW:
+====
+nlevels(x)
+
+OLD:
+====
+x |> base::levels() |> base::length()
+NEW:
+====
+nlevels(x)

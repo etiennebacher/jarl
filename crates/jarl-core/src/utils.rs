@@ -2,8 +2,8 @@ use crate::diagnostic::Diagnostic;
 use crate::location::Location;
 use air_r_syntax::{
     AnyRArgumentName, AnyRExpression, RArgument, RArgumentList, RBinaryExpression,
-    RBinaryExpressionFields, RBracedStatements, RCall, RExtractExpressionFields, RRoot,
-    RStatementList, RSyntaxKind, RSyntaxNode,
+    RBracedStatements, RCall, RExtractExpressionFields, RIdentifier, RRoot, RStatementList,
+    RSyntaxKind, RSyntaxNode,
 };
 use anyhow::Result;
 use biome_rowan::{AstNode, AstNodeList, AstSeparatedList, Direction};
@@ -254,7 +254,15 @@ pub fn get_function_namespace_prefix(function: AnyRExpression) -> Option<String>
 /// - `inner_fn(content) |> outer_fn()`: `syntax_node` is the pipe expression
 /// - `content |> inner_fn() |> outer_fn()`: `syntax_node` is the pipe expression
 ///
-/// `fn_name` is the already-extracted callee name of `call`.
+/// `inner_fn()` must be the only unnamed argument of `outer_fn()`, otherwise
+/// a fix that replaces the outer call would drop the other arguments. In a
+/// pipe, the left operand is the only unnamed argument. In the last pattern,
+/// `content` also includes the named arguments of `inner_fn()`, as in
+/// `x, incomparables = NA` for `x |> duplicated(incomparables = NA) |> any()`.
+///
+/// `fn_name` is the already-extracted callee name of `call`. `outer_fn()` must
+/// come from `outer_package` and `inner_fn()` from base R, either without a
+/// namespace or with one.
 ///
 /// The returned `syntax_node` is the top-level node of the matched expression and should
 /// be used for the diagnostic range and comment checks.
@@ -263,88 +271,103 @@ pub fn get_nested_functions_content(
     fn_name: &str,
     outer_fn: &str,
     inner_fn: &str,
+    outer_package: &str,
 ) -> Result<Option<(String, RSyntaxNode)>> {
-    if fn_name != outer_fn {
+    if fn_name != outer_fn || !is_function_from(call, outer_fn, outer_package)? {
         return Ok(None);
     }
 
-    // Try nested case: outer_fn(inner_fn(content))
-    let mut unnamed_args = call
-        .arguments()?
-        .items()
-        .into_iter()
-        .filter(|x| x.as_ref().is_ok_and(|arg| arg.name_clause().is_none()));
-    let unnamed_arg = match (unnamed_args.next(), unnamed_args.next()) {
-        (Some(arg), None) => Some(arg),
-        _ => None,
+    let as_inner_call = |expression: AnyRExpression| -> Result<Option<RCall>> {
+        let Some(inner_call) = expression.as_r_call() else {
+            return Ok(None);
+        };
+        Ok(is_function_from(inner_call, inner_fn, "base")?.then(|| inner_call.clone()))
+    };
+    let unnamed_args = get_unnamed_args(&call.arguments()?.items());
+
+    // The call is on the right side of a pipe, as in `x |> outer_fn()`.
+    let pipe = call
+        .syntax()
+        .parent()
+        .and_then(RBinaryExpression::cast)
+        .filter(|binary| {
+            binary
+                .operator()
+                .is_ok_and(|operator| operator.kind() == RSyntaxKind::PIPE)
+                && binary
+                    .right()
+                    .is_ok_and(|right| right.syntax() == call.syntax())
+        });
+
+    // Nested case: `outer_fn(inner_fn(content))`
+    let Some(pipe) = pipe else {
+        let [argument] = unnamed_args.as_slice() else {
+            return Ok(None);
+        };
+        let Some(inner_call) = unwrap_or_return_none!(argument.value().map(as_inner_call))? else {
+            return Ok(None);
+        };
+        let inner_content = inner_call.arguments()?.items().into_syntax().to_string();
+
+        return Ok(Some((inner_content, call.syntax().clone())));
     };
 
-    if let Some(arg) = unnamed_arg {
-        let value = arg?.value();
-        if let Some(inner) = value
-            && let Some(inner_call) = inner.as_r_call()
-            && get_function_name(inner_call.as_fields().function?) == inner_fn
-        {
-            let inner_content = inner_call
-                .as_fields()
-                .arguments?
-                .items()
-                .into_syntax()
-                .to_string();
-            return Ok(Some((inner_content, call.syntax().clone())));
-        }
-    }
-
-    // Try piped cases. The call must be on the right side of a pipe binary expression.
-    let parent_syntax = unwrap_or_return_none!(call.syntax().parent());
-    let parent_binary = unwrap_or_return_none!(RBinaryExpression::cast(parent_syntax));
-    let outer_syntax = parent_binary.syntax().clone();
-
-    let RBinaryExpressionFields { left, operator, .. } = parent_binary.as_fields();
-    if operator?.kind() != RSyntaxKind::PIPE {
+    // In a pipe, the left operand is the first argument of `outer_fn()`.
+    // So code like `is.na(x) |> any(is.na(y))` will not match.
+    if !unnamed_args.is_empty() {
         return Ok(None);
     }
-    let left = left?;
+    let outer_syntax = pipe.syntax().clone();
+    let left = pipe.left()?;
 
     // Case A: `inner_fn(content) |> outer_fn()`
-    if let Some(inner_call) = left.as_r_call()
-        && get_function_name(inner_call.as_fields().function?) == inner_fn
-    {
-        let inner_content = inner_call
-            .as_fields()
-            .arguments?
-            .items()
-            .into_syntax()
-            .to_string();
+    if let Some(inner_call) = as_inner_call(left.clone())? {
+        let inner_content = inner_call.arguments()?.items().into_syntax().to_string();
         return Ok(Some((inner_content, outer_syntax)));
     }
 
     // Case B: `content |> inner_fn() |> outer_fn()`
-    // inner_fn() must have no explicit unnamed arguments since its input comes from the pipe.
-    if let Some(inner_binary) = left.as_r_binary_expression() {
-        let RBinaryExpressionFields {
-            left: content_expr,
-            operator: inner_op,
-            right: inner_right,
-        } = inner_binary.as_fields();
-        if inner_op?.kind() == RSyntaxKind::PIPE
-            && let Some(inner_call) = inner_right?.as_r_call()
-            && get_function_name(inner_call.as_fields().function?) == inner_fn
-        {
-            let has_unnamed_args = inner_call
-                .as_fields()
-                .arguments?
-                .items()
-                .into_iter()
-                .any(|x| x.unwrap().name_clause().is_none());
-            if !has_unnamed_args {
-                let content = content_expr?.to_trimmed_string();
-                return Ok(Some((content, outer_syntax)));
-            }
-        }
+    let Some(inner_pipe) = left.as_r_binary_expression() else {
+        return Ok(None);
+    };
+    if inner_pipe.operator()?.kind() != RSyntaxKind::PIPE {
+        return Ok(None);
+    }
+    let Some(inner_call) = as_inner_call(inner_pipe.right()?)? else {
+        return Ok(None);
+    };
+    let inner_arguments = inner_call.arguments()?.items();
+
+    // `content` is the first argument of `inner_fn()`, so `inner_fn()` can't
+    // have other unnamed arguments. The placeholder `_` sends it to another
+    // argument, as in `x |> duplicated(x = _)`.
+    let has_placeholder = inner_arguments
+        .syntax()
+        .descendants()
+        .filter_map(RIdentifier::cast)
+        .any(|identifier| {
+            identifier
+                .name_token()
+                .is_ok_and(|token| token.text_trimmed() == "_")
+        });
+    if !get_unnamed_args(&inner_arguments).is_empty() || has_placeholder {
+        return Ok(None);
     }
 
-    Ok(None)
+    let mut content = inner_pipe.left()?.to_trimmed_string();
+    if !inner_arguments.is_empty() {
+        content = format!("{content}, {}", inner_arguments.syntax().text_trimmed());
+    }
+    Ok(Some((content, outer_syntax)))
+}
+
+/// Check whether `call` calls `name` from `package`, without a namespace or
+/// with `package::`.
+fn is_function_from(call: &RCall, name: &str, package: &str) -> Result<bool> {
+    let function = call.function()?;
+    Ok(get_function_name(function.clone()) == name
+        && get_function_namespace_prefix(function)
+            .is_none_or(|prefix| prefix == format!("{package}::")))
 }
 
 /// Checks if a syntax node contains comments somewhere between subnodes.

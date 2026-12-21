@@ -35,6 +35,14 @@ mod tests {
 
         // for warning()
         expect_no_lint("warning('boom', call. = FALSE)", "condition_message", None);
+        for code in [
+            "paste0('a') |> foo::stop()",
+            "x |> foo::paste0() |> stop()",
+            "paste0('a') |> stop('b')",
+            "x |> paste0(y = _) |> stop()",
+        ] {
+            expect_no_lint(code, "condition_message", None);
+        }
     }
 
     #[test]
@@ -246,6 +254,9 @@ mod tests {
                     "warning(call. = FALSE, paste0('hello ', 'there'), domain = foo)",
                     "paste0('hello ', 'there') |> stop()",
                     "'hello ' |> paste0() |> warning(domain = foo)",
+                    // Named arguments of `paste0()` must be kept
+                    "x |> paste0(sep = '-') |> stop()",
+                    "x |> base::paste0() |> base::stop()",
                 ],
                 "condition_message",
                 None

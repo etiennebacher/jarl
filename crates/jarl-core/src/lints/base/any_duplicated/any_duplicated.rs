@@ -57,7 +57,8 @@ pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagn
         ast,
         fn_name,
         "any",
-        "duplicated"
+        "duplicated",
+        "base"
     )?);
 
     let range = outer_syntax.text_trimmed_range();

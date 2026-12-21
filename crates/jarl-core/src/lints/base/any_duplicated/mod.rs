@@ -26,6 +26,17 @@ mod tests {
             "any_duplicated",
             None,
         );
+        for code in [
+            "foo::any(duplicated(x))",
+            "any(foo::duplicated(x))",
+            "duplicated(x) |> foo::any()",
+            "x |> foo::duplicated() |> any()",
+            "duplicated(x) |> any(duplicated(y))",
+            "x |> duplicated() |> any(TRUE)",
+            "x |> duplicated(x = _) |> any()",
+        ] {
+            expect_no_lint(code, "any_duplicated", None);
+        }
     }
 
     #[test]
@@ -109,6 +120,10 @@ mod tests {
                     "any(duplicated(x))",
                     "any(duplicated(foo(x)))",
                     "any(duplicated(x), na.rm = TRUE)",
+                    "base::any(base::duplicated(x))",
+                    // Named arguments of `duplicated()` must be kept
+                    "x |> duplicated(incomparables = NA) |> any()",
+                    "x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()",
                 ],
                 "any_duplicated",
                 None

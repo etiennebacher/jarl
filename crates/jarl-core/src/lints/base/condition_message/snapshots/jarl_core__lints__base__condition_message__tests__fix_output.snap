@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/condition_message/mod.rs
-expression: "get_unsafe_fixed_text(vec![\"stop(paste0('hello ', 'there'))\",\n\"stop(paste0('hello ', 'there'), call. = FALSE)\",\n\"stop(paste0('hello ', 'there'), call. = FALSE, ' again')\",\n\"stop(paste0('hello ', 'there'), domain = foo)\",\n\"stop(call. = FALSE, paste0('hello ', 'there'), domain = foo)\",\n\"warning(paste0('hello ', 'there'))\",\n\"warning(paste0('hello ', 'there'), call. = FALSE)\",\n\"warning(paste0('hello ', 'there'), call. = FALSE, ' again')\",\n\"warning(paste0('hello ', 'there'), domain = foo)\",\n\"warning(paste0('hello ', 'there'), immediate. = FALSE)\",\n\"warning(paste0('hello ', 'there'), noBreaks. = FALSE)\",\n\"warning(call. = FALSE, paste0('hello ', 'there'), domain = foo)\",\n\"paste0('hello ', 'there') |> stop()\",\n\"'hello ' |> paste0() |> warning(domain = foo)\",], \"condition_message\",)"
+expression: "get_unsafe_fixed_text(vec![\"stop(paste0('hello ', 'there'))\",\n\"stop(paste0('hello ', 'there'), call. = FALSE)\",\n\"stop(paste0('hello ', 'there'), call. = FALSE, ' again')\",\n\"stop(paste0('hello ', 'there'), domain = foo)\",\n\"stop(call. = FALSE, paste0('hello ', 'there'), domain = foo)\",\n\"warning(paste0('hello ', 'there'))\",\n\"warning(paste0('hello ', 'there'), call. = FALSE)\",\n\"warning(paste0('hello ', 'there'), call. = FALSE, ' again')\",\n\"warning(paste0('hello ', 'there'), domain = foo)\",\n\"warning(paste0('hello ', 'there'), immediate. = FALSE)\",\n\"warning(paste0('hello ', 'there'), noBreaks. = FALSE)\",\n\"warning(call. = FALSE, paste0('hello ', 'there'), domain = foo)\",\n\"paste0('hello ', 'there') |> stop()\",\n\"'hello ' |> paste0() |> warning(domain = foo)\",\n\"x |> paste0(sep = '-') |> stop()\", \"x |> base::paste0() |> base::stop()\",],\n\"condition_message\", None)"
 ---
 OLD:
 ====
@@ -99,3 +99,17 @@ OLD:
 NEW:
 ====
 warning('hello ', domain = foo)
+
+OLD:
+====
+x |> paste0(sep = '-') |> stop()
+NEW:
+====
+stop(x, sep = '-')
+
+OLD:
+====
+x |> base::paste0() |> base::stop()
+NEW:
+====
+stop(x)

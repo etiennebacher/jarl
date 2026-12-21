@@ -67,7 +67,7 @@ pub fn expect_no_match(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diag
     // For pipe cases (`grepl(...) |> expect_false()`), lint but skip fix.
     // Fix seems reasonably complex as x & pattern position are swapped
     if let Some((_inner_content, outer_syntax)) =
-        get_nested_functions_content(ast, fn_name, "expect_false", "grepl")?
+        get_nested_functions_content(ast, fn_name, "expect_false", "grepl", "testthat")?
         && outer_syntax.kind() == RSyntaxKind::R_BINARY_EXPRESSION
     {
         // Ignore negated pipe (e.g. `!grepl(...) |> expect_false()`) false positive.

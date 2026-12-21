@@ -78,12 +78,11 @@ pub fn which_grepl(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnost
         (content, ast.syntax().clone())
     } else {
         // Handle pipeline input.
-        let nested_content = get_nested_functions_content(ast, fn_name, "which", "grepl")?;
-        let (mut content, syntax) = unwrap_or_return_none!(nested_content);
+        let nested_content = get_nested_functions_content(ast, fn_name, "which", "grepl", "base")?;
+        let (content, syntax) = unwrap_or_return_none!(nested_content);
 
-        // The shared helper returns the piped input for
-        // `input |> grepl(...) |> which()`, but not the named `grepl()` args.
-        // Append those arguments so the replacement preserves the full call.
+        // In `input |> grepl(...) |> which()`, the shared helper returns the
+        // piped input with the named `grepl()` arguments.
         if let Some(outer_pipe) = RBinaryExpression::cast(syntax.clone())
             && let Some(inner_pipe) = outer_pipe.left()?.as_r_binary_expression()
         {
@@ -98,8 +97,6 @@ pub fn which_grepl(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnost
             if has_pattern == has_x {
                 return Ok(None);
             }
-
-            content = format!("{content}, {}", inner_arguments.into_syntax());
         }
 
         (content, syntax)

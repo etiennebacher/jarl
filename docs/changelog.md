@@ -111,6 +111,10 @@
   logical operators in `if` and `while` conditions. It doesn't report
   `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
 
+* `any_duplicated`, `any_is_na`, `condition_message`, `expect_match`,
+  `expect_no_match`, `length_levels`, and `which_grepl` don't drop arguments in
+  pipes anymore (@Yousa-Mirage).
+
 ## 0.7.1
 
 This release doesn't contain any change compared to the 0.7.0 release found on Github.
