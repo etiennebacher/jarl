@@ -72,11 +72,7 @@ impl Violation for ImplicitDrop {
 
 /// Report `x[, j]` and `x[i, j]` calls that don't set `drop`.
 pub fn implicit_drop(ast: &RSubset) -> anyhow::Result<Option<Diagnostic>> {
-    let args: Vec<RArgument> = ast
-        .arguments()?
-        .items()
-        .into_iter()
-        .collect::<Result<_, _>>()?;
+    let args: Vec<RArgument> = ast.arguments()?.items().into_iter().flatten().collect();
 
     // We only look at `x[, j]` and `x[i, j]`. This skips:
     // - `x[j]` and `x[i, j, k]` (wrong number of arguments);
@@ -151,19 +147,17 @@ fn min_known_length(expr: &AnyRExpression) -> usize {
             (to - from).abs().floor() as usize + 1
         }
         // `c(...)` has as many elements as its arguments together, as long as
-        // we can count each of them.
+        // we can count each of them. We skip empty arguments: R fails on them
+        // (`c("a", "b", )`), and that error isn't what this rule is about.
         AnyRExpression::RCall(call) => {
-            let Ok(function) = call.function() else {
-                return 0;
-            };
-            if get_function_name(function) != "c" {
+            if !call.function().is_ok_and(|f| get_function_name(f) == "c") {
                 return 0;
             }
             let Ok(args) = call.arguments() else { return 0 };
             let mut total = 0;
-            for arg in args.items() {
-                let Some(value) = arg.ok().and_then(|arg| arg.value()) else {
-                    return 0;
+            for arg in args.items().into_iter().flatten() {
+                let Some(value) = arg.value() else {
+                    continue;
                 };
                 let n = min_known_length(&value);
                 if n == 0 {

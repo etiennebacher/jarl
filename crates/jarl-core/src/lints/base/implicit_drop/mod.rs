@@ -25,6 +25,8 @@ mod tests {
         expect_no_lint("x[1, ]", "implicit_drop", None);
         expect_no_lint("x[, 1, 2]", "implicit_drop", None);
         expect_no_lint("x[[, 'a']]", "implicit_drop", None);
+        expect_no_lint("x[, j = 'a']", "implicit_drop", None);
+        expect_no_lint("x[i = 1, 'a']", "implicit_drop", None);
 
         // `j` surely selects more than one column.
         expect_no_lint("x[, c('a', 'b')]", "implicit_drop", None);
@@ -36,6 +38,8 @@ mod tests {
         expect_no_lint("x[, c(1:2)]", "implicit_drop", None);
         expect_no_lint("x[, c(1, 3:4)]", "implicit_drop", None);
         expect_no_lint("x[, c('a', c('b', 'c'))]", "implicit_drop", None);
+        // R fails on the empty argument, but that's not about `drop`.
+        expect_no_lint("x[, c('a', 'b', )]", "implicit_drop", None);
         expect_no_lint("x[1, c('a', 'b')]", "implicit_drop", None);
         expect_no_lint("x[x$a > 1, 2:3]", "implicit_drop", None);
 
@@ -155,6 +159,32 @@ mod tests {
         Found 1 error.
         "
         );
+        assert_snapshot!(
+            snapshot_lint("x[, f(a)]"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[, f(a)]
+          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("x[, n + 1]"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[, n + 1]
+          | ---------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
         // We can't tell how many elements these have.
         assert_snapshot!(
             snapshot_lint("x[, c('a', b)]"),
@@ -216,6 +246,33 @@ mod tests {
           |
         1 | x[, 1:1.5]
           | ---------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        assert_snapshot!(
+            snapshot_lint("x[, 1:n]"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[, 1:n]
+          | -------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          |
+          = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
+        Found 1 error.
+        "
+        );
+        // `.5` is truncated to 0, so this only selects column 2.
+        assert_snapshot!(
+            snapshot_lint("x[, c(.5, 2)]"),
+            @"
+        warning: implicit_drop
+         --> <test>:1:1
+          |
+        1 | x[, c(.5, 2)]
+          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
