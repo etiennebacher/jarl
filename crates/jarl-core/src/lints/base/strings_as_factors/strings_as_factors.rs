@@ -1,7 +1,7 @@
 use crate::checker::Checker;
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_arg_by_position, get_function_name};
+use crate::utils::{argument_name, get_arg_by_name, get_arg_by_position, get_function_name};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -82,16 +82,12 @@ pub fn strings_as_factors(
 
     // Check if `stringsAsFactors` is explicitly set.
     let arguments = ast.arguments()?.items();
-    if arguments
-        .iter()
-        .filter_map(|argument| argument.ok())
-        .any(|argument| argument_name_is(&argument, "stringsAsFactors"))
-    {
+    if get_arg_by_name(&arguments, "stringsAsFactors").is_some() {
         return Ok(None);
     }
 
     for argument in arguments.iter().filter_map(|argument| argument.ok()) {
-        if argument_name_is(&argument, "row.names") {
+        if argument_name(&argument).as_deref() == Some("row.names") {
             continue;
         }
 
@@ -109,24 +105,6 @@ pub fn strings_as_factors(
     }
 
     Ok(None)
-}
-
-fn argument_name_is(argument: &RArgument, expected: &str) -> bool {
-    let Some(name) = argument
-        .name_clause()
-        .and_then(|name_clause| name_clause.name().ok())
-    else {
-        return false;
-    };
-    let name = name.to_string();
-    let name = name.trim();
-
-    name == expected
-        || ['"', '\'', '`'].into_iter().any(|quote| {
-            name.strip_prefix(quote)
-                .and_then(|name| name.strip_suffix(quote))
-                == Some(expected)
-        })
 }
 
 const KNOWN_CHARACTER_FUNCTIONS: &[&str] = &[

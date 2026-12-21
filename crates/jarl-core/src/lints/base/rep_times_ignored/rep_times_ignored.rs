@@ -1,6 +1,8 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
+use crate::utils::{
+    argument_name, get_function_name, get_function_namespace_prefix, node_contains_comments,
+};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -63,15 +65,15 @@ pub fn rep_times_ignored(ast: &RCall) -> anyhow::Result<Option<Diagnostic>> {
     let mut unnamed_arguments = Vec::new();
     for argument in arguments.iter() {
         let argument = argument?;
-        let Some(name_clause) = argument.name_clause() else {
+        if argument.name_clause().is_none() {
             unnamed_arguments.push(argument);
             continue;
-        };
-        let position = match name_clause.name()?.to_trimmed_string().as_str() {
-            "x" => 0,
-            "times" => 1,
-            "length.out" => 2,
-            "each" => 3,
+        }
+        let position = match argument_name(&argument).as_deref() {
+            Some("x") => 0,
+            Some("times") => 1,
+            Some("length.out") => 2,
+            Some("each") => 3,
             // Skip partial and unknown names rather than risk an incorrect fix.
             _ => return Ok(None),
         };

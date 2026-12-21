@@ -112,6 +112,10 @@
   logical operators in `if` and `while` conditions. It doesn't report
   `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
 
+* `dplyr_filter_out`, `dplyr_group_by_ungroup`,  and `rep_times_ignored` now
+  recognize argument names in backticks or quotes, such as `` `.by` = grp ``
+  (#847, @Yousa-Mirage).
+
 ## 0.7.1
 
 This release doesn't contain any change compared to the 0.7.0 release found on Github.
