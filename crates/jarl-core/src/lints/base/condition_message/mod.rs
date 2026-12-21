@@ -40,6 +40,9 @@ mod tests {
             "x |> foo::paste0() |> stop()",
             "paste0('a') |> stop('b')",
             "x |> paste0(y = _) |> stop()",
+            "x %>% paste0(y = .) %>% stop()",
+            "paste0('a') %>% stop(call. = .)",
+            "x %T>% paste0() %>% stop()",
         ] {
             expect_no_lint(code, "condition_message", None);
         }
@@ -257,6 +260,8 @@ mod tests {
                     // Named arguments of `paste0()` must be kept
                     "x |> paste0(sep = '-') |> stop()",
                     "x |> base::paste0() |> base::stop()",
+                    "paste0('hello ', 'there') %>% stop()",
+                    "x %>% paste0(sep = '-') %>% warning()",
                 ],
                 "condition_message",
                 None

@@ -31,6 +31,11 @@ mod tests {
             "is.na(x) |> any(is.na(y))",
             "x |> is.na() |> any(TRUE)",
             "x |> is.na(x = _) |> any()",
+            "is.na(x) |> any(na.rm = _)",
+            "x %>% is.na(.) %>% any()",
+            "is.na(x) %>% any(na.rm = .)",
+            "x %T>% is.na() %>% any()",
+            "is.na(x) %T>% any()",
         ] {
             expect_no_lint(code, "any_is_na", None);
         }
@@ -173,6 +178,9 @@ mod tests {
                     "any(is.na(x), na.rm = TRUE)",
                     "base::any(base::is.na(x))",
                     "x |> base::is.na() |> base::any()",
+                    "is.na(x) %>% any()",
+                    "x %>% is.na() %>% any()",
+                    "x %>% is.na() |> any()",
                 ],
                 "any_is_na",
                 None

@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/any_is_na/mod.rs
-expression: "get_fixed_text(vec![\"any(is.na(x))\", \"NA %in% x\", \"NA %notin% x\",\n\"any(is.na(foo(x)))\", \"any(is.na(x), na.rm = TRUE)\",\n\"base::any(base::is.na(x))\", \"x |> base::is.na() |> base::any()\",],\n\"any_is_na\", None)"
+expression: "get_fixed_text(vec![\"any(is.na(x))\", \"NA %in% x\", \"NA %notin% x\",\n\"any(is.na(foo(x)))\", \"any(is.na(x), na.rm = TRUE)\",\n\"base::any(base::is.na(x))\", \"x |> base::is.na() |> base::any()\",\n\"is.na(x) %>% any()\", \"x %>% is.na() %>% any()\", \"x %>% is.na() |> any()\",],\n\"any_is_na\", None)"
 ---
 OLD:
 ====
@@ -47,6 +47,27 @@ anyNA(x)
 OLD:
 ====
 x |> base::is.na() |> base::any()
+NEW:
+====
+anyNA(x)
+
+OLD:
+====
+is.na(x) %>% any()
+NEW:
+====
+anyNA(x)
+
+OLD:
+====
+x %>% is.na() %>% any()
+NEW:
+====
+anyNA(x)
+
+OLD:
+====
+x %>% is.na() |> any()
 NEW:
 ====
 anyNA(x)

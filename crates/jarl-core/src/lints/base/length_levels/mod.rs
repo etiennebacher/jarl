@@ -46,6 +46,8 @@ mod tests {
                     "2:length(levels(foo(a)))",
                     "base::length(base::levels(x))",
                     "x |> base::levels() |> base::length()",
+                    "levels(x) %>% length()",
+                    "x %>% levels() %>% length()",
                 ],
                 "length_levels",
                 None
@@ -65,6 +67,8 @@ mod tests {
             "levels(x) |> foo::length()",
             "x |> foo::levels() |> length()",
             "levels(x) |> length(y)",
+            "x %>% levels(.) %>% length()",
+            "x %T>% levels() %>% length()",
         ] {
             expect_no_lint(code, "length_levels", None);
         }

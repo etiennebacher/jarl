@@ -254,11 +254,15 @@ pub fn get_function_namespace_prefix(function: AnyRExpression) -> Option<String>
 /// - `inner_fn(content) |> outer_fn()`: `syntax_node` is the pipe expression
 /// - `content |> inner_fn() |> outer_fn()`: `syntax_node` is the pipe expression
 ///
+/// The pipes can be `|>` or magrittr's `%>%`.
+///
 /// `inner_fn()` must be the only unnamed argument of `outer_fn()`, otherwise
 /// a fix that replaces the outer call would drop the other arguments. In a
 /// pipe, the left operand is the only unnamed argument. In the last pattern,
 /// `content` also includes the named arguments of `inner_fn()`, as in
 /// `x, incomparables = NA` for `x |> duplicated(incomparables = NA) |> any()`.
+/// Pipes with a placeholder, `_` for `|>` and `.` for `%>%`, are skipped
+/// because the left operand isn't the first argument anymore.
 ///
 /// `fn_name` is the already-extracted callee name of `call`. `outer_fn()` must
 /// come from `outer_package` and `inner_fn()` from base R, either without a
@@ -283,7 +287,8 @@ pub fn get_nested_functions_content(
         };
         Ok(is_function_from(inner_call, inner_fn, "base")?.then(|| inner_call.clone()))
     };
-    let unnamed_args = get_unnamed_args(&call.arguments()?.items());
+    let arguments = call.arguments()?.items();
+    let unnamed_args = get_unnamed_args(&arguments);
 
     // The call is on the right side of a pipe, as in `x |> outer_fn()`.
     let pipe = call
@@ -292,29 +297,28 @@ pub fn get_nested_functions_content(
         .and_then(RBinaryExpression::cast)
         .filter(|binary| {
             binary
-                .operator()
-                .is_ok_and(|operator| operator.kind() == RSyntaxKind::PIPE)
-                && binary
-                    .right()
-                    .is_ok_and(|right| right.syntax() == call.syntax())
-        });
+                .right()
+                .is_ok_and(|right| right.syntax() == call.syntax())
+        })
+        .and_then(|binary| Some((pipe_placeholder(&binary)?, binary)));
 
     // Nested case: `outer_fn(inner_fn(content))`
-    let Some(pipe) = pipe else {
+    let Some((placeholder, pipe)) = pipe else {
         let [argument] = unnamed_args.as_slice() else {
             return Ok(None);
         };
         let Some(inner_call) = unwrap_or_return_none!(argument.value().map(as_inner_call))? else {
             return Ok(None);
         };
-        let inner_content = inner_call.arguments()?.items().into_syntax().to_string();
-
-        return Ok(Some((inner_content, call.syntax().clone())));
+        return Ok(Some((
+            inner_call.arguments()?.items().into_syntax().to_string(),
+            call.syntax().clone(),
+        )));
     };
 
     // In a pipe, the left operand is the first argument of `outer_fn()`.
     // So code like `is.na(x) |> any(is.na(y))` will not match.
-    if !unnamed_args.is_empty() {
+    if !unnamed_args.is_empty() || uses_placeholder(&arguments, placeholder) {
         return Ok(None);
     }
     let outer_syntax = pipe.syntax().clone();
@@ -322,43 +326,63 @@ pub fn get_nested_functions_content(
 
     // Case A: `inner_fn(content) |> outer_fn()`
     if let Some(inner_call) = as_inner_call(left.clone())? {
-        let inner_content = inner_call.arguments()?.items().into_syntax().to_string();
-        return Ok(Some((inner_content, outer_syntax)));
+        return Ok(Some((
+            inner_call.arguments()?.items().into_syntax().to_string(),
+            outer_syntax,
+        )));
     }
 
     // Case B: `content |> inner_fn() |> outer_fn()`
     let Some(inner_pipe) = left.as_r_binary_expression() else {
         return Ok(None);
     };
-    if inner_pipe.operator()?.kind() != RSyntaxKind::PIPE {
+    let Some(inner_placeholder) = pipe_placeholder(inner_pipe) else {
         return Ok(None);
-    }
+    };
     let Some(inner_call) = as_inner_call(inner_pipe.right()?)? else {
         return Ok(None);
     };
-    let inner_arguments = inner_call.arguments()?.items();
 
     // `content` is the first argument of `inner_fn()`, so `inner_fn()` can't
-    // have other unnamed arguments. The placeholder `_` sends it to another
-    // argument, as in `x |> duplicated(x = _)`.
-    let has_placeholder = inner_arguments
+    // have other unnamed arguments.
+    let inner_arguments = inner_call.arguments()?.items();
+    if !get_unnamed_args(&inner_arguments).is_empty()
+        || uses_placeholder(&inner_arguments, inner_placeholder)
+    {
+        return Ok(None);
+    }
+
+    let mut content = inner_pipe.left()?.to_trimmed_string();
+    if !inner_arguments.is_empty() {
+        content = format!("{content}, {}", inner_arguments.syntax());
+    }
+    Ok(Some((content, outer_syntax)))
+}
+
+/// Return the placeholder of `binary` if it is a pipe: `_` for `|>` and `.` for
+/// magrittr's `%>%`.
+fn pipe_placeholder(binary: &RBinaryExpression) -> Option<&'static str> {
+    let operator = binary.operator().ok()?;
+    match operator.kind() {
+        RSyntaxKind::PIPE => Some("_"),
+        RSyntaxKind::SPECIAL if operator.text_trimmed() == "%>%" => Some("."),
+        _ => None,
+    }
+}
+
+/// Check whether the pipe placeholder appears in `arguments`, as in
+/// `x |> duplicated(x = _)`. The pipe then sends its left operand there instead
+/// of to the first argument.
+fn uses_placeholder(arguments: &RArgumentList, placeholder: &str) -> bool {
+    arguments
         .syntax()
         .descendants()
         .filter_map(RIdentifier::cast)
         .any(|identifier| {
             identifier
                 .name_token()
-                .is_ok_and(|token| token.text_trimmed() == "_")
-        });
-    if !get_unnamed_args(&inner_arguments).is_empty() || has_placeholder {
-        return Ok(None);
-    }
-
-    let mut content = inner_pipe.left()?.to_trimmed_string();
-    if !inner_arguments.is_empty() {
-        content = format!("{content}, {}", inner_arguments.syntax().text_trimmed());
-    }
-    Ok(Some((content, outer_syntax)))
+                .is_ok_and(|token| token.text_trimmed() == placeholder)
+        })
 }
 
 /// Check whether `call` calls `name` from `package`, without a namespace or

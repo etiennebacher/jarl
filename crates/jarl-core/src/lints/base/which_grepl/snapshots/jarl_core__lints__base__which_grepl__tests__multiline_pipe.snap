@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/which_grepl/mod.rs
-expression: "get_fixed_text(vec![\"grepl('^a', x) |>\\n  which()\",\n\"values |> grepl(pattern = \\\"a\\\") |> which()\",\n\"grepl('^a', x) |> which(arr.ind = TRUE)\",\n\"grepl('^a', x) |> which(arr.ind = flag)\",\n\"grepl('^a', x) |> which(useNames = names)\",\n\"grepl('^a', x) |> which(arr.ind = flag, useNames = names)\",\n\"x |> base::grepl(pattern = 'a', fixed = TRUE) |> base::which()\",],\n\"which_grepl\", None)"
+expression: "get_fixed_text(vec![\"grepl('^a', x) |>\\n  which()\",\n\"values |> grepl(pattern = \\\"a\\\") |> which()\",\n\"grepl('^a', x) |> which(arr.ind = TRUE)\",\n\"grepl('^a', x) |> which(arr.ind = flag)\",\n\"grepl('^a', x) |> which(useNames = names)\",\n\"grepl('^a', x) |> which(arr.ind = flag, useNames = names)\",\n\"x |> base::grepl(pattern = 'a', fixed = TRUE) |> base::which()\",\n\"grepl('^a', x) %>% which()\", \"x %>% grepl(pattern = 'a') %>% which()\",],\n\"which_grepl\", None)"
 ---
 OLD:
 ====
@@ -51,3 +51,17 @@ x |> base::grepl(pattern = 'a', fixed = TRUE) |> base::which()
 NEW:
 ====
 grep(x, pattern = 'a', fixed = TRUE)
+
+OLD:
+====
+grepl('^a', x) %>% which()
+NEW:
+====
+grep('^a', x)
+
+OLD:
+====
+x %>% grepl(pattern = 'a') %>% which()
+NEW:
+====
+grep(x, pattern = 'a')

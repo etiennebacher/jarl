@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/any_duplicated/mod.rs
-expression: "get_fixed_text(vec![\"any(duplicated(x))\", \"any(duplicated(foo(x)))\",\n\"any(duplicated(x), na.rm = TRUE)\", \"base::any(base::duplicated(x))\",\n\"x |> duplicated(incomparables = NA) |> any()\",\n\"x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()\",],\n\"any_duplicated\", None)"
+expression: "get_fixed_text(vec![\"any(duplicated(x))\", \"any(duplicated(foo(x)))\",\n\"any(duplicated(x), na.rm = TRUE)\", \"base::any(base::duplicated(x))\",\n\"x |> duplicated(incomparables = NA) |> any()\",\n\"x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()\",\n\"duplicated(x) %>% any()\", \"x %>% duplicated(incomparables = NA) %>% any()\",],\n\"any_duplicated\", None)"
 ---
 OLD:
 ====
@@ -43,3 +43,17 @@ x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()
 NEW:
 ====
 anyDuplicated(x, fromLast = TRUE, incomparables = NA) > 0
+
+OLD:
+====
+duplicated(x) %>% any()
+NEW:
+====
+anyDuplicated(x) > 0
+
+OLD:
+====
+x %>% duplicated(incomparables = NA) %>% any()
+NEW:
+====
+anyDuplicated(x, incomparables = NA) > 0

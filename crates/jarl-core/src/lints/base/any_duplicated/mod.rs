@@ -34,6 +34,10 @@ mod tests {
             "duplicated(x) |> any(duplicated(y))",
             "x |> duplicated() |> any(TRUE)",
             "x |> duplicated(x = _) |> any()",
+            "duplicated(x) |> any(na.rm = _)",
+            "x %>% duplicated(x = .) %>% any()",
+            "x %>% duplicated(incomparables = .) %>% any()",
+            "x %T>% duplicated() %>% any()",
         ] {
             expect_no_lint(code, "any_duplicated", None);
         }
@@ -124,6 +128,8 @@ mod tests {
                     // Named arguments of `duplicated()` must be kept
                     "x |> duplicated(incomparables = NA) |> any()",
                     "x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()",
+                    "duplicated(x) %>% any()",
+                    "x %>% duplicated(incomparables = NA) %>% any()",
                 ],
                 "any_duplicated",
                 None
