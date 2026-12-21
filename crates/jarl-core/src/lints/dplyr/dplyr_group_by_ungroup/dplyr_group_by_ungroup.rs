@@ -2,7 +2,9 @@ use crate::check::Checker;
 use crate::checker::PackageOrigin;
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
+use crate::utils::{
+    get_arg_by_name, get_function_name, get_function_namespace_prefix, node_contains_comments,
+};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, TextRange};
 
@@ -156,14 +158,7 @@ pub fn dplyr_group_by_ungroup(
 
     // The verb must not already have a `by`/`.by` argument
     let by_arg = by_arg_name(&verb_name);
-    let verb_args = verb_call.arguments()?;
-    let has_by_arg = verb_args.items().into_iter().any(|x| {
-        x.is_ok_and(|a| {
-            a.name_clause()
-                .is_some_and(|nc| nc.name().is_ok_and(|n| n.to_trimmed_string() == by_arg))
-        })
-    });
-    if has_by_arg {
+    if get_arg_by_name(&verb_call.arguments()?.items(), by_arg).is_some() {
         return Ok(None);
     }
 

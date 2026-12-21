@@ -46,6 +46,11 @@ mod tests {
             "dplyr_group_by_ungroup",
             None,
         );
+        expect_no_lint(
+            "library(dplyr)\nx |> group_by(grp) |> summarize(a = mean(b), `.by` = grp) |> ungroup()",
+            "dplyr_group_by_ungroup",
+            None,
+        );
         // Slice verb already has by (slice_*() use `by`, not `.by`)
         expect_no_lint(
             "library(dplyr)\nx |> group_by(grp) |> slice_head(n = 1, by = grp) |> ungroup()",
