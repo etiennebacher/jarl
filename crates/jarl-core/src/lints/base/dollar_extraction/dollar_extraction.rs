@@ -1,6 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_arg_by_position, node_contains_comments};
+use crate::utils::node_contains_comments;
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
@@ -27,17 +27,24 @@ use biome_rowan::AstNode;
 /// The option `warnPartialMatchDollar` makes R warn about this, but it is not
 /// enabled by default and it doesn't throw an error.
 ///
-/// This rule doesn't report `$` in the target of an assignment, such as
-/// `x$name <- 1`, `x$name[1] <- 1` or `names(x$name) <- "a"`, because `$<-`
-/// doesn't do partial matching.
+/// This rule doesn't report `$` when it is the direct target of an assignment,
+/// such as `x$name <- 1`, because `$<-` doesn't do partial matching.
 ///
-/// This rule also doesn't report `$` when the result is called as a function,
-/// such as `x$method()`. This is a common way to call methods of R6 or other
-/// environment-based objects.
+/// This rule also doesn't report `$` in the following cases:
+///
+/// - the result is called as a function, such as `x$method()`. This is a common
+///   way to call methods of R6 or other environment-based objects.
+/// - the object is named `self`, `private`, `super`, `.data` or `.env`. These
+///   names usually refer to R6 environments or rlang pronouns, which don't do
+///   partial matching.
 ///
 /// This rule has an unsafe automatic fix that replaces `x$name` with
-/// `x[["name"]]`. The fix is unsafe because some classes define their own `$`
-/// method that behaves differently from `[[`.
+/// `x[["name"]]`. The fix is unsafe for two reasons:
+///
+/// - it changes the result of code that relies on partial matching. For example,
+///   `mtcars$cy` returns values from column `"cyl"` but `mtcars[["cy"]]` returns
+///   `NULL`.
+/// - some classes define their own `$` method that behaves differently from `[[`.
 ///
 /// ## Example
 ///
@@ -65,7 +72,8 @@ pub fn dollar_extraction(ast: &RExtractExpression) -> anyhow::Result<Option<Diag
         _ => return Ok(None),
     };
 
-    if is_in_assignment_target(ast) || is_called(ast) {
+    let object = ast.left()?;
+    if is_assignment_target(ast) || is_called(ast) || is_exact_matching_object(&object) {
         return Ok(None);
     }
 
@@ -73,7 +81,7 @@ pub fn dollar_extraction(ast: &RExtractExpression) -> anyhow::Result<Option<Diag
     let fix = match name {
         Some(name) => Fix::new(
             range,
-            format!("{}[[{name}]]", ast.left()?.syntax().text_trimmed()),
+            format!("{}[[{name}]]", object.syntax().text_trimmed()),
             node_contains_comments(ast.syntax()),
         ),
         None => Fix::empty(),
@@ -109,9 +117,9 @@ fn quoted_identifier(identifier: &RIdentifier) -> Option<String> {
 
 /// Check whether the extraction is the function of a call, as in `x$f()`.
 ///
-/// This is how R code calls methods stored in an object, such as R6 or
-/// environment-based objects. These objects rarely have a `[[` that behaves
-/// like `$`, so we don't report them.
+/// This is how R code usually calls methods stored in an environment, such as
+/// R6 methods. Environments never do partial matching, so we don't report
+/// these calls.
 fn is_called(ast: &RExtractExpression) -> bool {
     ast.syntax()
         .parent()
@@ -120,70 +128,39 @@ fn is_called(ast: &RExtractExpression) -> bool {
         .is_some_and(|function| function.syntax() == ast.syntax())
 }
 
-/// Check whether the extraction is part of what an assignment modifies, as in:
+/// Check whether the object is known by convention to never do partial
+/// matching:
 ///
-/// - `x$name <- 1` or `1 -> x$name`;
-/// - `x$name[1] <- 1` or `x$name$other <- 1`;
-/// - `names(x$name) <- "a"`.
+/// - `self`, `private` and `super` are environments in R6 methods;
+/// - `.data` and `.env` are the pronouns of rlang.
+fn is_exact_matching_object(object: &AnyRExpression) -> bool {
+    object.as_r_identifier().is_some_and(|x| {
+        matches!(
+            x.syntax().text_trimmed().to_string().as_str(),
+            "self" | "private" | "super" | ".data" | ".env"
+        )
+    })
+}
+
+/// Check whether the extraction is the direct target of an assignment, as in
+/// `x$name <- 1` or `1 -> x$name`.
 ///
-/// R then calls `$<-`, which doesn't do partial matching. An extraction used
-/// elsewhere in the target is still a normal read, such as `y$name` in
-/// `x[y$name] <- 1`.
-fn is_in_assignment_target(ast: &RExtractExpression) -> bool {
-    let mut node = ast.syntax().clone();
-    loop {
-        let Some(parent) = node.parent() else {
-            return false;
-        };
-
-        // Climb to the expression that contains `node` as the object it
-        // modifies, or stop if `node` plays another role there.
-        let next = if let Some(extract) = RExtractExpression::cast(parent.clone()) {
-            extract.left().ok().map(|x| x.into_syntax())
-        } else if let Some(subset) = RSubset::cast(parent.clone()) {
-            subset.function().ok().map(|x| x.into_syntax())
-        } else if let Some(subset) = RSubset2::cast(parent.clone()) {
-            subset.function().ok().map(|x| x.into_syntax())
-        } else if let Some(argument) = RArgument::cast(parent.clone()) {
-            // In `names(x$name) <- "a"`, `x$name` is the first argument of a
-            // call. We climb from the argument to the call itself. The
-            // argument sits in a `RArgumentList`, inside a `RCallArguments`.
-            let Some(call) = argument
-                .syntax()
-                .grand_parent()
-                .and_then(|x| x.parent())
-                .and_then(RCall::cast)
-            else {
-                return false;
-            };
-            let is_first = call.arguments().is_ok_and(|args| {
-                get_arg_by_position(&args.items(), 1)
-                    .is_some_and(|first| first.syntax() == argument.syntax())
-            });
-            if !is_first || argument.value().is_none_or(|x| x.syntax() != &node) {
-                return false;
-            }
-            node = call.into_syntax();
-            continue;
-        } else if let Some(binary) = RBinaryExpression::cast(parent.clone()) {
-            let Ok(operator) = binary.operator() else {
-                return false;
-            };
-            let target = match operator.kind() {
-                RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL => {
-                    binary.left()
-                }
-                RSyntaxKind::ASSIGN_RIGHT | RSyntaxKind::SUPER_ASSIGN_RIGHT => binary.right(),
-                _ => return false,
-            };
-            return target.is_ok_and(|target| target.syntax() == &node);
-        } else {
-            None
-        };
-
-        if next.as_ref() != Some(&node) {
-            return false;
-        }
-        node = parent;
-    }
+/// R then only calls `$<-`, which doesn't do partial matching.
+///
+/// Nested targets don't count, such as `x$name[1] <- 1` or
+/// `names(x$name) <- "a"`. R first reads `x$name` with `$`, which can do
+/// partial matching.
+fn is_assignment_target(ast: &RExtractExpression) -> bool {
+    let Some(binary) = ast.syntax().parent().and_then(RBinaryExpression::cast) else {
+        return false;
+    };
+    let Ok(operator) = binary.operator() else {
+        return false;
+    };
+    let target = match operator.kind() {
+        RSyntaxKind::ASSIGN | RSyntaxKind::SUPER_ASSIGN | RSyntaxKind::EQUAL => binary.left(),
+        RSyntaxKind::ASSIGN_RIGHT | RSyntaxKind::SUPER_ASSIGN_RIGHT => binary.right(),
+        _ => return false,
+    };
+    target.is_ok_and(|target| target.syntax() == ast.syntax())
 }

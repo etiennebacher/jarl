@@ -26,22 +26,18 @@ mod tests {
             "1 -> x$a",
             "1 ->> x$a",
             "x$`a b` <- 1",
-            "x$a[1] <- 1",
-            "x$a[[1]] <- 1",
-            "x$a$b <- 1",
-            "x$a$b$c <- 1",
-            "x$a@b <- 1",
-            "names(x$a) <- 'b'",
-            "names(x$a)[1] <- 'b'",
-            "attr(x$a, 'b') <- 1",
-            "1 -> x$a[1]",
-            "f(x$a)$b <- 1",
             // Calling the extracted element, as with R6 methods.
             "x$f()",
             "x$f(1, a = 2)",
             "x$`f`()",
             "x$'f'()",
             "x$f()()",
+            // These objects never do partial matching.
+            "self$a",
+            "private$a",
+            "super$a",
+            ".data$a",
+            ".env$a",
         ] {
             expect_no_lint(code, "dollar_extraction", None);
         }
@@ -129,13 +125,20 @@ mod tests {
         ");
         assert_snapshot!(snapshot_lint("x$a[y$b] <- 1"), @"
         warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a[y$b] <- 1
+          | --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        warning: dollar_extraction
          --> <test>:1:5
           |
         1 | x$a[y$b] <- 1
           |     --- `$` allows partial matching of names.
           |
           = help: Use `[[` instead.
-        Found 1 error.
+        Found 2 errors.
         ");
         assert_snapshot!(snapshot_lint("attr(x, y$a) <- 1"), @"
         warning: dollar_extraction
@@ -158,6 +161,134 @@ mod tests {
         Found 1 error.
         ");
     }
+
+    #[test]
+    fn test_lint_dollar_extraction_nested_assignment_target() {
+        // R reads `x$a` with `$` before modifying it, so partial matching applies.
+        assert_snapshot!(snapshot_lint("x$a[1] <- 1"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a[1] <- 1
+          | --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x$a[[1]] <- 1"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a[[1]] <- 1
+          | --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x$a$b <- 1"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a$b <- 1
+          | --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x$a$b$c <- 1"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a$b$c <- 1
+          | ----- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a$b$c <- 1
+          | --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 2 errors.
+        ");
+        assert_snapshot!(snapshot_lint("x$a@b <- 1"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | x$a@b <- 1
+          | --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("names(x$a) <- 'b'"), @"
+        warning: dollar_extraction
+         --> <test>:1:7
+          |
+        1 | names(x$a) <- 'b'
+          |       --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("names(x$a)[1] <- 'b'"), @"
+        warning: dollar_extraction
+         --> <test>:1:7
+          |
+        1 | names(x$a)[1] <- 'b'
+          |       --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("attr(x$a, 'b') <- 1"), @"
+        warning: dollar_extraction
+         --> <test>:1:6
+          |
+        1 | attr(x$a, 'b') <- 1
+          |      --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("1 -> x$a[1]"), @"
+        warning: dollar_extraction
+         --> <test>:1:6
+          |
+        1 | 1 -> x$a[1]
+          |      --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("f(x$a)$b <- 1"), @"
+        warning: dollar_extraction
+         --> <test>:1:3
+          |
+        1 | f(x$a)$b <- 1
+          |   --- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_lint_dollar_extraction_exact_matching_object() {
+        // Only the extraction from `self` itself is skipped.
+        assert_snapshot!(snapshot_lint("self$a$b"), @"
+        warning: dollar_extraction
+         --> <test>:1:1
+          |
+        1 | self$a$b
+          | -------- `$` allows partial matching of names.
+          |
+          = help: Use `[[` instead.
+        Found 1 error.
+        ");
+    }
+
     #[test]
     fn test_lint_dollar_extraction_around_call() {
         // Only the extraction that is called is skipped.

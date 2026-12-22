@@ -23,17 +23,24 @@ mtcars[["cy"]]  # returns NULL
 The option `warnPartialMatchDollar` makes R warn about this, but it is not
 enabled by default and it doesn't throw an error.
 
-This rule doesn't report `$` in the target of an assignment, such as
-`x$name <- 1`, `x$name[1] <- 1` or `names(x$name) <- "a"`, because `$<-`
-doesn't do partial matching.
+This rule doesn't report `$` when it is the direct target of an assignment,
+such as `x$name <- 1`, because `$<-` doesn't do partial matching.
 
-This rule also doesn't report `$` when the result is called as a function,
-such as `x$method()`. This is a common way to call methods of R6 or other
-environment-based objects.
+This rule also doesn't report `$` in the following cases:
+
+- the result is called as a function, such as `x$method()`. This is a common
+  way to call methods of R6 or other environment-based objects.
+- the object is named `self`, `private`, `super`, `.data` or `.env`. These
+  names usually refer to R6 environments or rlang pronouns, which don't do
+  partial matching.
 
 This rule has an unsafe automatic fix that replaces `x$name` with
-`x[["name"]]`. The fix is unsafe because some classes define their own `$`
-method that behaves differently from `[[`.
+`x[["name"]]`. The fix is unsafe for two reasons:
+
+- it changes the result of code that relies on partial matching. For example,
+  `mtcars$cy` returns values from column `"cyl"` but `mtcars[["cy"]]` returns
+  `NULL`.
+- some classes define their own `$` method that behaves differently from `[[`.
 
 ## Example
 
