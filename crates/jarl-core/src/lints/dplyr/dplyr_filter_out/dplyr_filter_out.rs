@@ -1,7 +1,7 @@
 use crate::checker::{Checker, PackageOrigin};
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_function_name, node_contains_comments};
+use crate::utils::{argument_name, get_function_name, node_contains_comments};
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
@@ -123,12 +123,9 @@ pub fn dplyr_filter_out(
             Ok(a) => a,
             Err(_) => continue,
         };
-        if let Some(arg_name) = arg.name_clause()
-            && let Ok(arg_name) = arg_name.name()
-        {
+        if arg.name_clause().is_some() {
             // Named args other than ".by" and ".preserve" don't work in filter()
-            let arg_name = arg_name.to_trimmed_text();
-            if arg_name != ".by" && arg_name != ".preserve" {
+            if !matches!(argument_name(arg).as_deref(), Some(".by" | ".preserve")) {
                 return Ok(None);
             }
             named_args.push(arg.clone());

@@ -10,6 +10,7 @@
   * `assignment_on_if_no_else` (#605, @christopherkenny)
   * `function_return` (#750)
   * `if_switch` (#812)
+  * `implicit_drop` (#846)
   * `keyword_quote` (#825)
   * `list_comparison` (#572, @Yousa-Mirage)
   * `null_list` (#785, @JosephBARBIERDARNAL)
@@ -110,6 +111,10 @@
 * `class_equals` now also reports comparisons in parentheses or combined with
   logical operators in `if` and `while` conditions. It doesn't report
   `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
+
+* `dplyr_filter_out`, `dplyr_group_by_ungroup`,  and `rep_times_ignored` now
+  recognize argument names in backticks or quotes, such as `` `.by` = grp ``
+  (#847, @Yousa-Mirage).
 
 * `any_duplicated`, `any_is_na`, `condition_message`, `expect_match`,
   `expect_no_match`, `length_levels`, and `which_grepl` don't drop arguments in
