@@ -11,33 +11,44 @@ mod tests {
 
     #[test]
     fn test_no_lint_any_duplicated() {
-        expect_no_lint("any(x)", "any_duplicated", None);
-        expect_no_lint("any(duplicated(x), duplicated(y))", "any_duplicated", None);
-        expect_no_lint("duplicated(x)", "any_duplicated", None);
-        expect_no_lint("any(!duplicated(x))", "any_duplicated", None);
-        expect_no_lint("any(!duplicated(foo(x)))", "any_duplicated", None);
-        expect_no_lint("any(na.rm = TRUE)", "any_duplicated", None);
-        expect_no_lint("any()", "any_duplicated", None);
-        // Incomplete pipe chains should not trigger
-        expect_no_lint("x |> any()", "any_duplicated", None);
-        expect_no_lint("x |> duplicated()", "any_duplicated", None);
-        expect_no_lint(
-            "x |> any() |> mean() |> duplicated()",
-            "any_duplicated",
-            None,
-        );
         for code in [
+            "any(x)",
+            "duplicated(x)",
+            "any(!duplicated(x))",
+            "any(!duplicated(foo(x)))",
+            "any(na.rm = TRUE)",
+            "any()",
+            // Incomplete pipe chains
+            "x |> any()",
+            "x |> duplicated()",
+            "x |> any() |> mean() |> duplicated()",
+            // Functions from other packages
             "foo::any(duplicated(x))",
             "any(foo::duplicated(x))",
             "duplicated(x) |> foo::any()",
             "x |> foo::duplicated() |> any()",
+            // Other unnamed arguments in pipes
             "duplicated(x) |> any(duplicated(y))",
             "x |> duplicated() |> any(TRUE)",
+            // Placeholders and other pipes
             "x |> duplicated(x = _) |> any()",
             "duplicated(x) |> any(na.rm = _)",
             "x %>% duplicated(x = .) %>% any()",
             "x %>% duplicated(incomparables = .) %>% any()",
             "x %T>% duplicated() %>% any()",
+            // Named arguments other than `na.rm` are values of `any()`
+            "any(duplicated(x), y = TRUE)",
+            "any(duplicated(x), na = TRUE)",
+            "duplicated(x) |> any(y = TRUE)",
+            "x |> duplicated() |> any(y = TRUE)",
+            "any(duplicated(x), duplicated(y), z = TRUE)",
+            // Other unnamed arguments
+            "any(duplicated(x), y)",
+            "any(duplicated(x), duplicated(y), z)",
+            "any(duplicated(x), foo::duplicated(y))",
+            "any(duplicated(x), duplicated())",
+            "x |> any(duplicated(y), duplicated(z))",
+            "x %>% any(duplicated(y), duplicated(z))",
         ] {
             expect_no_lint(code, "any_duplicated", None);
         }
@@ -45,9 +56,7 @@ mod tests {
 
     #[test]
     fn test_lint_any_duplicated() {
-        assert_snapshot!(
-            snapshot_lint("any(duplicated(x))"),
-            @"
+        assert_snapshot!(snapshot_lint("any(duplicated(x))"), @"
         warning: any_duplicated
          --> <test>:1:1
           |
@@ -56,11 +65,8 @@ mod tests {
           |
           = help: Use `anyDuplicated(...) > 0` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("any(duplicated(foo(x)))"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("any(duplicated(foo(x)))"), @"
         warning: any_duplicated
          --> <test>:1:1
           |
@@ -69,11 +75,8 @@ mod tests {
           |
           = help: Use `anyDuplicated(...) > 0` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("any(duplicated(x), na.rm = TRUE)"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("any(duplicated(x), na.rm = TRUE)"), @"
         warning: any_duplicated
          --> <test>:1:1
           |
@@ -82,11 +85,8 @@ mod tests {
           |
           = help: Use `anyDuplicated(...) > 0` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("any(na.rm = TRUE, duplicated(x))"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("any(na.rm = TRUE, duplicated(x))"), @"
         warning: any_duplicated
          --> <test>:1:1
           |
@@ -95,53 +95,18 @@ mod tests {
           |
           = help: Use `anyDuplicated(...) > 0` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("any(duplicated(x)); 1 + 1; any(duplicated(y))"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("any(duplicated(x), duplicated(y))"), @"
         warning: any_duplicated
          --> <test>:1:1
           |
-        1 | any(duplicated(x)); 1 + 1; any(duplicated(y))
-          | ------------------ `any(duplicated(...))` is inefficient.
+        1 | any(duplicated(x), duplicated(y))
+          | --------------------------------- `any(duplicated(...), duplicated(...))` is inefficient.
           |
-          = help: Use `anyDuplicated(...) > 0` instead.
-        warning: any_duplicated
-         --> <test>:1:28
-          |
-        1 | any(duplicated(x)); 1 + 1; any(duplicated(y))
-          |                            ------------------ `any(duplicated(...))` is inefficient.
-          |
-          = help: Use `anyDuplicated(...) > 0` instead.
-        Found 2 errors.
-        "
-        );
-        assert_snapshot!(
-            "fix_output",
-            get_fixed_text(
-                vec![
-                    "any(duplicated(x))",
-                    "any(duplicated(foo(x)))",
-                    "any(duplicated(x), na.rm = TRUE)",
-                    "base::any(base::duplicated(x))",
-                    // Named arguments of `duplicated()` must be kept
-                    "x |> duplicated(incomparables = NA) |> any()",
-                    "x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()",
-                    "duplicated(x) %>% any()",
-                    "x %>% duplicated(incomparables = NA) %>% any()",
-                ],
-                "any_duplicated",
-                None
-            )
-        );
-    }
-
-    #[test]
-    fn test_lint_any_duplicated_piped() {
-        assert_snapshot!(
-            snapshot_lint("duplicated(x) |> \n any()"),
-            @"
+          = help: Use `anyDuplicated(...) > 0 || anyDuplicated(...) > 0` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("duplicated(x) |> \n any()"), @"
         warning: any_duplicated
          --> <test>:1:1
           |
@@ -151,11 +116,8 @@ mod tests {
           |
           = help: Use `anyDuplicated(...) > 0` instead.
         Found 1 error.
-        "
-        );
-        assert_snapshot!(
-            snapshot_lint("x |> \n duplicated() |> \n any()"),
-            @"
+        ");
+        assert_snapshot!(snapshot_lint("x |> \n duplicated() |> \n any()"), @"
         warning: any_duplicated
          --> <test>:1:1
           |
@@ -166,32 +128,89 @@ mod tests {
           |
           = help: Use `anyDuplicated(...) > 0` instead.
         Found 1 error.
-        "
-        );
+        ");
+        assert_snapshot!(snapshot_lint("x %>% duplicated() %>% any()"), @"
+        warning: any_duplicated
+         --> <test>:1:1
+          |
+        1 | x %>% duplicated() %>% any()
+          | ---------------------------- `any(duplicated(...))` is inefficient.
+          |
+          = help: Use `anyDuplicated(...) > 0` instead.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_fix_any_duplicated() {
         assert_snapshot!(
-            "multiline_pipe",
+            "fix_output",
             get_fixed_text(
                 vec![
+                    "any(duplicated(x))",
+                    "any(duplicated(foo(x)))",
+                    "any(duplicated(x), na.rm = TRUE)",
+                    "base::any(base::duplicated(x))",
                     "duplicated(x) |>\n  any()",
                     "x |>\n  duplicated() |>\n  any()",
+                    // Named arguments of `duplicated()` must be kept
+                    "x |> duplicated(incomparables = NA) |> any()",
+                    "x |> duplicated(fromLast = TRUE, incomparables = NA) |> any()",
+                    "duplicated(x) %>% any()",
+                    "x %>% duplicated(incomparables = NA) %>% any()",
+                    "any(duplicated(x), `na.rm` = TRUE)",
+                    // Parentheses
+                    "n + any(duplicated(x))",
+                    "any(duplicated(x)) * 2",
+                    "-any(duplicated(x))",
+                    "!any(duplicated(x))",
+                    "y == any(duplicated(x))",
+                    "any(duplicated(x)) != y",
+                    "any(duplicated(x)) |> isFALSE()",
+                    "y == x |> duplicated() |> any()",
+                    "x |> duplicated() |> any() |> isFALSE()",
+                    "any(duplicated(x)) && y",
+                    "y || any(duplicated(x))",
+                    "z <- any(duplicated(x))",
+                    "if (any(duplicated(x))) 1",
+                    "foo(any(duplicated(x)))",
+                    "any(duplicated(x))[1]",
+                    "any(duplicated(x))[[1]]",
+                    "any(duplicated(x))$a",
+                    "any(duplicated(x))@a",
+                    "~any(duplicated(x))",
+                    "(any(duplicated(x)))",
+                    // Multiple `duplicated()` calls
+                    "any(duplicated(x), duplicated(y))",
+                    "any(duplicated(x), duplicated(y), duplicated(z))",
+                    "any(duplicated(x, fromLast = TRUE), base::duplicated(y, incomparables = NA), na.rm = TRUE)",
+                    "!any(duplicated(x), duplicated(y))",
+                    "any(duplicated(x), duplicated(y)) && z",
+                    "any(duplicated(x), duplicated(y)) |> isTRUE()",
+                    "z %in% any(duplicated(x), duplicated(y))",
+                    "if (any(duplicated(x), duplicated(y))) 1",
+                    "z <- any(duplicated(x), duplicated(y))",
+                    "foo(any(duplicated(x), duplicated(y)))",
+                    "any(duplicated(x), duplicated(y))[1]",
+                    "any(duplicated(x), duplicated(y))[[1]]",
+                    "any(duplicated(x), duplicated(y))$a",
+                    "any(duplicated(x), duplicated(y))@a",
                 ],
                 "any_duplicated",
                 None
             )
         );
-    }
 
-    #[test]
-    fn test_any_duplicated_with_comments_no_fix() {
-        // Should detect lint but skip fix when comments are present to avoid destroying them
+        // Comments are kept by not fixing the code.
         assert_snapshot!(
-            "no_fix_with_comments",
+            "fix_with_comments",
             get_fixed_text(
                 vec![
                     "# leading comment\nany(duplicated(x))",
                     "any(\n  # comment\n  duplicated(x)\n)",
                     "any(duplicated(\n    # comment\n    x\n  ))",
                     "any(duplicated(x)) # trailing comment",
+                    "any(\n  duplicated(x), # comment\n  duplicated(y)\n)",
                 ],
                 "any_duplicated",
                 None
