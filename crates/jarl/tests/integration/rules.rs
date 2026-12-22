@@ -267,9 +267,9 @@ fn test_correct_rule_selection_and_exclusion() -> anyhow::Result<()> {
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -342,9 +342,9 @@ any(is.na(x))
      --> test.R:2:1
       |
     2 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: all_equal
      --> test.R:3:2
@@ -425,9 +425,9 @@ any(is.na(x))
      --> test.R:2:1
       |
     2 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -477,9 +477,9 @@ any(is.na(x))
      --> test.R:2:1
       |
     2 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -615,9 +615,9 @@ expect_equal(foo(x), TRUE)
      --> test.R:2:1
       |
     2 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -660,9 +660,9 @@ expect_equal(foo(x), TRUE)
      --> test.R:3:1
       |
     3 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: expect_true_false
      --> test.R:4:1
@@ -701,9 +701,9 @@ expect_equal(foo(x), TRUE)
      --> test.R:3:1
       |
     3 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -746,9 +746,9 @@ expect_equal(foo(x), TRUE)
      --> test.R:3:1
       |
     3 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: expect_true_false
      --> test.R:4:1
@@ -785,9 +785,9 @@ expect_equal(foo(x), TRUE)
      --> test.R:3:1
       |
     3 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: expect_true_false
      --> test.R:4:1
