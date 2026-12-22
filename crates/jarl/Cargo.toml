@@ -37,6 +37,7 @@ air_workspace.workspace = true
 
 # Utilities
 tracing.workspace = true
+rayon.workspace = true
 
 # File system operations
 air_fs.workspace = true
