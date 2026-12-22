@@ -737,9 +737,9 @@ fn test_must_start_with_generated_by_to_be_ignored() -> anyhow::Result<()> {
      --> R/foo.R:2:1
       |
     2 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────

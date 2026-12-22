@@ -131,17 +131,17 @@ any(is.na(w))
      --> test.R:2:1
       |
     2 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_is_na
      --> test.R:9:1
       |
     9 | any(is.na(w))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -184,9 +184,9 @@ any(is.na(y))
      --> test.R:6:1
       |
     6 | any(is.na(y))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -303,25 +303,25 @@ any(is.na(z))
      --> test.R:3:1
       |
     3 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_is_na
      --> test.R:5:1
       |
     5 | any(is.na(y))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_is_na
      --> test.R:7:1
       |
     7 | any(is.na(z))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -360,9 +360,9 @@ fn test_fix_skips_internal_comments_with_outer_comments_460() -> anyhow::Result<
     2 | / any(
     3 | |  # hello there 
     4 | |  is.na(x))
-      | |__________- `any(is.na(...))` is inefficient.
+      | |__________- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -407,9 +407,9 @@ any(is.na(y))
      --> test.R:6:1
       |
     6 | any(is.na(y))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────

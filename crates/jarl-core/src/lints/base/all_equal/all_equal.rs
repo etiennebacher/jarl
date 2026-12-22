@@ -1,6 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
+use crate::utils::{is_function_from, node_contains_comments};
 use crate::utils_ast::AstNodeExt;
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
@@ -61,7 +61,7 @@ use biome_rowan::{AstNode, AstSeparatedList};
 /// See `?all.equal`
 /// <!-- docs: end -->
 pub fn all_equal(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
-    if fn_name != "all.equal" || !is_base_function(ast, "all.equal")? {
+    if fn_name != "all.equal" || !is_function_from(ast, "all.equal", "base")? {
         return Ok(None);
     }
 
@@ -118,13 +118,6 @@ pub fn all_equal(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
     )))
 }
 
-/// Accept an unqualified call to `name` or one qualified with `base::`.
-fn is_base_function(call: &RCall, name: &str) -> anyhow::Result<bool> {
-    let function = call.function()?;
-    Ok(get_function_name(function.clone()) == name
-        && get_function_namespace_prefix(function).is_none_or(|prefix| prefix == "base::"))
-}
-
 /// Return the `isFALSE()` call that takes `node`, the value with its
 /// parentheses, as its only argument, directly or through a pipe. For a pipe,
 /// return the whole pipe.
@@ -140,7 +133,8 @@ fn is_false_call(node: &RSyntaxNode) -> anyhow::Result<Option<RSyntaxNode>> {
         };
         let is_only_argument = call.arguments()?.items().len() == 1;
         return Ok(
-            (is_only_argument && is_base_function(&call, "isFALSE")?).then(|| call.into_syntax())
+            (is_only_argument && is_function_from(&call, "isFALSE", "base")?)
+                .then(|| call.into_syntax()),
         );
     }
 
@@ -155,7 +149,10 @@ fn is_false_call(node: &RSyntaxNode) -> anyhow::Result<Option<RSyntaxNode>> {
         return Ok(None);
     };
     let has_no_arguments = call.arguments()?.items().is_empty();
-    Ok((has_no_arguments && is_base_function(&call, "isFALSE")?).then(|| binary.into_syntax()))
+    Ok(
+        (has_no_arguments && is_function_from(&call, "isFALSE", "base")?)
+            .then(|| binary.into_syntax()),
+    )
 }
 
 /// `!` binds more loosely than most operators: replacing `isFALSE(x) |> f()`

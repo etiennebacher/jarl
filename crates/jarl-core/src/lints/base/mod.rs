@@ -30,6 +30,7 @@ pub(crate) mod if_always_true;
 pub(crate) mod if_not_else;
 pub(crate) mod if_switch;
 pub(crate) mod implicit_assignment;
+pub(crate) mod implicit_drop;
 pub(crate) mod internal_function;
 pub(crate) mod is_numeric;
 pub(crate) mod keyword_quote;

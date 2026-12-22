@@ -129,6 +129,7 @@ website:
             - rules/if_not_else.md
             - rules/if_switch.md
             - rules/implicit_assignment.md
+            - rules/implicit_drop.md
             - rules/internal_function.md
             - rules/invalid_chunk_suppression.md
             - rules/is_numeric.md

@@ -93,6 +93,17 @@ mod tests {
         expect_no_lint("x |> which()", "which_grepl", None);
         expect_no_lint("grepl('^a', x) |> sum()", "which_grepl", None);
         expect_no_lint("x |> grepl() |> which()", "which_grepl", None);
+        // `grepl()` must be the only unnamed argument of `which()`.
+        expect_no_lint("grepl('^a', x) |> which(FALSE)", "which_grepl", None);
+        for code in [
+            "grepl('^a', x) |> foo::which()",
+            "x |> foo::grepl(pattern = 'a') |> which()",
+            "'a' |> grepl(pattern = _, x = y) |> which()",
+            "'a' %>% grepl(pattern = ., x = y) %>% which()",
+            "x %T>% grepl(pattern = 'a') %>% which()",
+        ] {
+            expect_no_lint(code, "which_grepl", None);
+        }
     }
 
     #[test]
@@ -131,10 +142,12 @@ mod tests {
                     "grepl('^a', x) |>\n  which()",
                     "values |> grepl(pattern = \"a\") |> which()",
                     "grepl('^a', x) |> which(arr.ind = TRUE)",
-                    "grepl('^a', x) |> which(FALSE)",
                     "grepl('^a', x) |> which(arr.ind = flag)",
                     "grepl('^a', x) |> which(useNames = names)",
                     "grepl('^a', x) |> which(arr.ind = flag, useNames = names)",
+                    "x |> base::grepl(pattern = 'a', fixed = TRUE) |> base::which()",
+                    "grepl('^a', x) %>% which()",
+                    "x %>% grepl(pattern = 'a') %>% which()",
                 ],
                 "which_grepl",
                 None

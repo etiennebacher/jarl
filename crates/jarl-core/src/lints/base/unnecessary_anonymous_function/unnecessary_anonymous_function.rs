@@ -1,6 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::node_contains_comments;
+use crate::utils::{argument_name, node_contains_comments};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstNodeList, AstSeparatedList};
 use oak_core::syntax_ext::RIdentifierExt;
@@ -229,16 +229,13 @@ fn inner_call_target(call: &RCall, formals: &[String], outer_args: &[RArgument])
         if symbol_name(arg.value()?.syntax()).as_ref() != Some(formal) {
             return None;
         }
-        let inner_name = arg.name_clause().and_then(|n| n.name().ok());
+        let inner_name = arg.name_clause().map(|_| argument_name(arg));
         let named_in_outer = outer_args
             .iter()
             .any(|a| argument_name(a).as_ref() == Some(formal));
         match inner_name {
             None if i == 0 || !named_in_outer => {}
-            Some(name)
-                if i > 0
-                    && named_in_outer
-                    && symbol_name(name.syntax()).as_ref() == Some(formal) => {}
+            Some(Some(name)) if i > 0 && named_in_outer && name == *formal => {}
             _ => return None,
         }
     }
@@ -301,10 +298,6 @@ fn symbol_name(node: &RSyntaxNode) -> Option<String> {
     } else {
         None
     }
-}
-
-fn argument_name(arg: &RArgument) -> Option<String> {
-    symbol_name(arg.name_clause()?.name().ok()?.syntax())
 }
 
 fn is_piped(call: &RCall) -> bool {

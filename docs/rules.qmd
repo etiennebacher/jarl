@@ -101,6 +101,7 @@ dat <- as.data.frame(
     c("if_not_else", "readability", "❌", "Disabled by default"),
     c("if_switch", "readability", "❗", "Disabled by default"),
     c("implicit_assignment", "readability", "❌", ""),
+    c("implicit_drop", "suspicious", "❌", "Disabled by default"),
     c("internal_function", "suspicious", "❌", "Disabled by default"),
     c("invalid_chunk_suppression", "comments", "❌", ""),
     c("is_numeric", "readability", "✅", ""),

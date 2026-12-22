@@ -224,6 +224,7 @@ mod tests {
                     "rep(x, times = 2, length.out = NULL)",
                     "rep(x, times = 2, length.out = Inf)",
                     "rep(x, times = 2, length.out = -1)",
+                    "rep(x, `times` = 2, \"length.out\" = 5)",
                 ],
                 "rep_times_ignored",
                 None,
