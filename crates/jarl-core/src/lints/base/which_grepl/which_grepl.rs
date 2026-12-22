@@ -78,7 +78,8 @@ pub fn which_grepl(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnost
         (content, ast.syntax().clone())
     } else {
         // Handle pipeline input.
-        let nested_content = get_nested_functions_content(ast, fn_name, "which", "grepl", "base")?;
+        let nested_content =
+            get_nested_functions_content(ast, fn_name, "which", "base", "grepl", "base")?;
         let (content, syntax) = unwrap_or_return_none!(nested_content);
 
         // In `input |> grepl(...) |> which()`, the shared helper returns the

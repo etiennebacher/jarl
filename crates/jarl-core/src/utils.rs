@@ -270,8 +270,9 @@ pub fn get_nested_functions_content(
     call: &RCall,
     fn_name: &str,
     outer_fn: &str,
-    inner_fn: &str,
     outer_package: &str,
+    inner_fn: &str,
+    inner_package: &str,
 ) -> Result<Option<(String, RSyntaxNode)>> {
     if fn_name != outer_fn || !is_function_from(call, outer_fn, outer_package)? {
         return Ok(None);
@@ -281,7 +282,7 @@ pub fn get_nested_functions_content(
         let Some(inner_call) = expression.as_r_call() else {
             return Ok(None);
         };
-        Ok(is_function_from(inner_call, inner_fn, "base")?.then(|| inner_call.clone()))
+        Ok(is_function_from(inner_call, inner_fn, inner_package)?.then(|| inner_call.clone()))
     };
     let arguments = call.arguments()?.items();
     let unnamed_args = get_unnamed_args(&arguments);
