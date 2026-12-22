@@ -95,9 +95,9 @@ fn test_jarl_with_tabs_on_earlier_lines() -> anyhow::Result<()> {
      --> test.R:4:2
       |
     4 |     any(is.na(x))
-      |     ------------- `any(is.na(...))` is inefficient.
+      |     ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -132,9 +132,9 @@ fn test_jarl_with_tabs() -> anyhow::Result<()> {
      --> test.R:1:3
       |
     1 |         any(is.na(x))
-      |         ------------- `any(is.na(...))` is inefficient.
+      |         ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -311,9 +311,9 @@ fn test_syntax_errors_do_not_report_empty_file() -> anyhow::Result<()> {
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────

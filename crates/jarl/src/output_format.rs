@@ -395,7 +395,7 @@ impl Emitter for GithubEmitter {
             };
 
             // We want a message like this:
-            // ::warning title=Jarl (any_is_na),file=demos/foo.R,line=4,col=5::demos/foo.R:4:5: any_is_na `any(is.na(...))` etc.
+            // ::warning title=Jarl (any_is_na),file=demos/foo.R,line=4,col=5::demos/foo.R:4:5: any_is_na `any(is.na(x))` etc.
             //
             // The location appears twice:
             // - one between the "::" markers: this is for the annotation to
