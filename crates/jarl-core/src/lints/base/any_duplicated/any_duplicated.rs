@@ -77,7 +77,7 @@ pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagn
         // `!` doesn't need them, but they make the fix easier to read:
         // `!any(duplicated(x))` => `!(anyDuplicated(x) > 0)`
         let mut fix = format!("anyDuplicated({inner_content}) > 0");
-        if is_operand_of_other_operator(
+        if fix_needs_parentheses(
             &outer_syntax,
             &[
                 RSyntaxKind::AND,
@@ -116,7 +116,7 @@ pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagn
         .join(" || ");
 
     // `||` binds more loosely than all operators except assignments.
-    if is_operand_of_other_operator(
+    if fix_needs_parentheses(
         ast.syntax(),
         &[
             RSyntaxKind::ASSIGN,
@@ -190,15 +190,26 @@ fn get_multiple_duplicated_content(ast: &RCall) -> anyhow::Result<Option<Vec<Str
     Ok(Some(contents))
 }
 
-/// Whether `node` is the operand of an operator that isn't in `operators`.
-fn is_operand_of_other_operator(node: &RSyntaxNode, operators: &[RSyntaxKind]) -> bool {
-    let operator = node.parent().and_then(|parent| {
-        if let Some(unary) = RUnaryExpression::cast_ref(&parent) {
-            Some(unary.operator())
-        } else {
-            RBinaryExpression::cast(parent).map(|binary| binary.operator())
-        }
-    });
+/// Check whether the fix that replaces `node` needs parentheses. This is the case
+/// when `node` is:
+/// - the operand of an operator that isn't in `operators`
+/// - before `[`, `[[`, `$` or `@`, as in `any(duplicated(x))[1]`
+fn fix_needs_parentheses(node: &RSyntaxNode, operators: &[RSyntaxKind]) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if matches!(
+        parent.kind(),
+        RSyntaxKind::R_SUBSET | RSyntaxKind::R_SUBSET2 | RSyntaxKind::R_EXTRACT_EXPRESSION
+    ) {
+        return true;
+    }
+
+    let operator = if let Some(unary) = RUnaryExpression::cast_ref(&parent) {
+        Some(unary.operator())
+    } else {
+        RBinaryExpression::cast(parent).map(|binary| binary.operator())
+    };
     operator.is_some_and(|operator| {
         !operator.is_ok_and(|operator| operators.contains(&operator.kind()))
     })

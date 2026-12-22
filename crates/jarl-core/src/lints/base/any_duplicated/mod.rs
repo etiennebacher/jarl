@@ -174,6 +174,11 @@ mod tests {
                     "z <- any(duplicated(x))",
                     "if (any(duplicated(x))) 1",
                     "foo(any(duplicated(x)))",
+                    "any(duplicated(x))[1]",
+                    "any(duplicated(x))[[1]]",
+                    "any(duplicated(x))$a",
+                    "any(duplicated(x))@a",
+                    "~any(duplicated(x))",
                     "(any(duplicated(x)))",
                     // Multiple `duplicated()` calls
                     "any(duplicated(x), duplicated(y))",
@@ -186,6 +191,10 @@ mod tests {
                     "if (any(duplicated(x), duplicated(y))) 1",
                     "z <- any(duplicated(x), duplicated(y))",
                     "foo(any(duplicated(x), duplicated(y)))",
+                    "any(duplicated(x), duplicated(y))[1]",
+                    "any(duplicated(x), duplicated(y))[[1]]",
+                    "any(duplicated(x), duplicated(y))$a",
+                    "any(duplicated(x), duplicated(y))@a",
                 ],
                 "any_duplicated",
                 None
