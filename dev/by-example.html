@@ -400,9 +400,9 @@ warning: any_is_na
  --&gt; test.R:1:1
   |
 1 | any(is.na(x))
-  | ------------- `any(is.na(...))` is inefficient.
+  | ------------- `any(is.na(x))` is inefficient.
   |
-  = help: Use `anyNA(...)` instead.
+  = help: Use `anyNA(x)` instead.
 
 warning: seq
  --&gt; test.R:2:1
@@ -490,9 +490,9 @@ warning: any_is_na
  --&gt; test.R:1:1
   |
 1 | any(is.na(x))
-  | ------------- `any(is.na(...))` is inefficient.
+  | ------------- `any(is.na(x))` is inefficient.
   |
-  = help: Use `anyNA(...)` instead.
+  = help: Use `anyNA(x)` instead.
 
 warning: any_duplicated
  --&gt; test.R:3:1
@@ -552,7 +552,7 @@ warning: any_duplicated
 </div>
 <pre data-filename="Terminal"><code>$&gt; jarl check test.R --output-format concise
 
-test.R [1:1] any_is_na `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.
+test.R [1:1] any_is_na `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.
 test.R [2:1] seq `1:nrow(...)` can be wrong if the RHS is 0. Use `seq_len(nrow((...))` instead.
 
 Found 2 errors.
