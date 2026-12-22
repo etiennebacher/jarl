@@ -1,0 +1,75 @@
+---
+source: crates/jarl-core/src/lints/base/dollar_extraction/mod.rs
+expression: "get_unsafe_fixed_text(vec![\"x$a\", \"x$a$b\", \"x$'a'\", \"x$\\\"a\\\"\", \"x$`a b`\",\n\"x$`a\\\"b`\", \"f()$a\", \"x[[1]]$a\", \"x[y$a] <- 1\", \"x$ # comment\\n  a\",],\n\"dollar_extraction\", None,)"
+---
+OLD:
+====
+x$a
+NEW:
+====
+x[["a"]]
+
+OLD:
+====
+x$a$b
+NEW:
+====
+x[["a"]][["b"]]
+
+OLD:
+====
+x$'a'
+NEW:
+====
+x[['a']]
+
+OLD:
+====
+x$"a"
+NEW:
+====
+x[["a"]]
+
+OLD:
+====
+x$`a b`
+NEW:
+====
+x[["a b"]]
+
+OLD:
+====
+x$`a"b`
+NEW:
+====
+x$`a"b`
+
+OLD:
+====
+f()$a
+NEW:
+====
+f()[["a"]]
+
+OLD:
+====
+x[[1]]$a
+NEW:
+====
+x[[1]][["a"]]
+
+OLD:
+====
+x[y$a] <- 1
+NEW:
+====
+x[y[["a"]]] <- 1
+
+OLD:
+====
+x$ # comment
+  a
+NEW:
+====
+x$ # comment
+  a

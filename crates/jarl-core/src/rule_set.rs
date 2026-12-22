@@ -335,6 +335,13 @@ declare_rules! {
         fix: None,
         min_r_version: None,
     },
+    DollarExtraction => {
+        name: "dollar_extraction",
+        categories: [Susp],
+        default: Disabled,
+        fix: Unsafe,
+        min_r_version: None,
+    },
     DownloadFile => {
         name: "download_file",
         categories: [Susp],

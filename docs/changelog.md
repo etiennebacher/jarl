@@ -8,6 +8,7 @@
 
   * `apply_paste` (#563)
   * `assignment_on_if_no_else` (#605, @christopherkenny)
+  * `dollar_extraction` (#841)
   * `function_return` (#750)
   * `if_switch` (#812)
   * `implicit_drop` (#846)
