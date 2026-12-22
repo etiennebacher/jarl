@@ -252,6 +252,11 @@ mod tests {
                     "z <- any(is.na(x), is.na(y))",
                     "foo(any(is.na(x), is.na(y)))",
                     "z %in% any(is.na(x), is.na(y))",
+                    "any(is.na(x), is.na(y))[1]",
+                    "any(is.na(x), is.na(y))[[1]]",
+                    "any(is.na(x), is.na(y))$a",
+                    "any(is.na(x), is.na(y))@a",
+                    "z[any(is.na(x), is.na(y))]",
                 ],
                 "any_is_na",
                 None

@@ -99,10 +99,15 @@ pub fn any_is_na(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
         .join(" || ");
 
     // `||` binds more loosely than all operators except assignments, so the
-    // fix needs parentheses as an operand of another operator:
-    // `!any(is.na(x), is.na(y))` => `!(anyNA(x) || anyNA(y))`
-    let is_operand = ast.syntax().parent().is_some_and(|parent| {
+    // fix needs parentheses as an operand of another operator, or before `[`,
+    // `[[`, `$` and `@`:
+    // - `!any(is.na(x), is.na(y))` => `!(anyNA(x) || anyNA(y))`
+    // - `any(is.na(x), is.na(y))[1]` => `(anyNA(x) || anyNA(y))[1]`
+    let needs_parentheses = ast.syntax().parent().is_some_and(|parent| {
         RUnaryExpression::can_cast(parent.kind())
+            || RSubset::can_cast(parent.kind())
+            || RSubset2::can_cast(parent.kind())
+            || RExtractExpression::can_cast(parent.kind())
             || RBinaryExpression::cast(parent).is_some_and(|binary| {
                 !binary.operator().is_ok_and(|operator| {
                     matches!(
@@ -116,7 +121,7 @@ pub fn any_is_na(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic
                 })
             })
     });
-    if is_operand {
+    if needs_parentheses {
         fix = format!("({fix})");
     }
 
