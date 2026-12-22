@@ -36,10 +36,38 @@ mod tests {
             "expect_match",
             None,
         );
+        for code in [
+            "grepl('a', x) |> foo::expect_true()",
+            "x |> foo::grepl(pattern = 'a') |> expect_true()",
+            "grepl('a', x) |> expect_true('label')",
+            "grepl('a', x) %T>% expect_true()",
+        ] {
+            expect_no_lint(code, "expect_match", None);
+        }
     }
 
     #[test]
     fn test_lint_expect_match() {
+        assert_snapshot!(snapshot_lint("grepl('a', x) %>% expect_true()"), @"
+        warning: expect_match
+         --> <test>:1:1
+          |
+        1 | grepl('a', x) %>% expect_true()
+          | ------------------------------- `expect_true(grepl(...))` is not as clear as `expect_match(...)`.
+          |
+          = help: Use `expect_match(...)` instead.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("grepl('a', x) |> testthat::expect_true()"), @"
+        warning: expect_match
+         --> <test>:1:1
+          |
+        1 | grepl('a', x) |> testthat::expect_true()
+          | ---------------------------------------- `expect_true(grepl(...))` is not as clear as `expect_match(...)`.
+          |
+          = help: Use `expect_match(...)` instead.
+        Found 1 error.
+        ");
         assert_snapshot!(snapshot_lint("testthat::expect_true(grepl('fun', 'Testing is fun'))"), @"
         warning: expect_match
          --> <test>:1:1

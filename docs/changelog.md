@@ -116,6 +116,11 @@
   recognize argument names in backticks or quotes, such as `` `.by` = grp ``
   (#847, @Yousa-Mirage).
 
+* `any_duplicated`, `any_is_na`, `condition_message`, `expect_match`,
+  `expect_no_match`, `length_levels`, and `which_grepl` don't drop arguments in
+  pipes anymore. They now also report the same patterns with `%>%`
+  (#845, @Yousa-Mirage).
+
 ## 0.7.1
 
 This release doesn't contain any change compared to the 0.7.0 release found on Github.

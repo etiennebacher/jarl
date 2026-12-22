@@ -37,8 +37,9 @@ use biome_rowan::AstNode;
 /// See `?anyNA`
 /// <!-- docs: end -->
 pub fn any_is_na(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
-    let (inner_content, outer_syntax) =
-        unwrap_or_return_none!(get_nested_functions_content(ast, fn_name, "any", "is.na")?);
+    let (inner_content, outer_syntax) = unwrap_or_return_none!(get_nested_functions_content(
+        ast, fn_name, "any", "base", "is.na", "base"
+    )?);
 
     let range = outer_syntax.text_trimmed_range();
     Ok(Some(Diagnostic::new(

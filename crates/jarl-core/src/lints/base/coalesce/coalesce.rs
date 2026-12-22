@@ -1,7 +1,7 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
 use crate::utils::StatementsExt;
-use crate::utils::{get_function_name, get_function_namespace_prefix, node_contains_comments};
+use crate::utils::{is_function_from, node_contains_comments};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -249,10 +249,7 @@ fn is_null_test(condition: &AnyRExpression) -> anyhow::Result<Option<(AnyRExpres
     let AnyRExpression::RCall(call) = condition else {
         return Ok(None);
     };
-    let function = call.function()?;
-    let is_base_is_null = get_function_name(function.clone()) == "is.null"
-        && get_function_namespace_prefix(function).is_none_or(|prefix| prefix == "base::");
-    if !is_base_is_null {
+    if !is_function_from(&call, "is.null", "base")? {
         return Ok(None);
     }
 
