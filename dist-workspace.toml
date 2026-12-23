@@ -4,7 +4,7 @@ members = ["cargo:crates/jarl"]
 # Config for 'dist'
 [dist]
 # The preferred dist version to use in CI (Cargo.toml SemVer syntax)
-cargo-dist-version = "0.32.0"
+cargo-dist-version = "0.34.0"
 # CI backends to support
 ci = "github"
 # Whether dist should create a Github Release or use an existing draft
@@ -16,16 +16,7 @@ windows-archive = ".zip"
 # The archive format to use for non-windows builds (defaults .tar.xz)
 unix-archive = ".tar.gz"
 # Target platforms to build apps for (Rust target-triple syntax)
-targets = [
-  "aarch64-apple-darwin",
-  "aarch64-unknown-linux-gnu",
-  "aarch64-unknown-linux-musl", # see #287
-  "aarch64-pc-windows-msvc",
-  "x86_64-apple-darwin",
-  "x86_64-unknown-linux-gnu",
-  "x86_64-unknown-linux-musl", # see #287
-  "x86_64-pc-windows-msvc"
-]
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "aarch64-unknown-linux-musl", "aarch64-pc-windows-msvc", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "x86_64-pc-windows-msvc"]
 # Build only the required packages, and individually
 precise-builds = true
 # Whether to auto-include files like READMEs, LICENSEs, and CHANGELOGs (default true)
@@ -54,7 +45,7 @@ runner = "macos-15"
 [dist.github-custom-runners.aarch64-apple-darwin]
 # Use ARM Mac runner to build ARM binary (not strictly required, but nice).
 # dist uses `macos-13` (Intel) by default and cross-compiles to ARM.
-runner = "macos-14"
+runner = "macos-15"
 
 [dist.github-custom-runners.x86_64-unknown-linux-gnu]
 # Lock Linux to minimum supported version (Ubuntu 18.04 / RHEL 8, glibc 2.28).

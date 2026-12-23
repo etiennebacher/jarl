@@ -60,7 +60,7 @@ jobs:
             runner: macos-15-intel
           - target: aarch64-apple-darwin
             platform_tag: macosx_11_0_arm64
-            runner: macos-14
+            runner: macos-15
           - target: x86_64-unknown-linux-gnu
             platform_tag: manylinux_2_28_x86_64
             runner: ubuntu-24.04
