@@ -8,7 +8,7 @@ use biome_rowan::{AstNode, AstSeparatedList};
 use super::index_value::{IndexStatus, classify};
 use super::reference_status::reference_status;
 use super::syntax::{
-    call_name_and_package, has_single_reference_argument, reference, unparenthesized,
+    Reference, call_name_and_package, has_single_reference_argument, reference, unparenthesized,
 };
 use super::variable_positions::VariablePositions;
 
@@ -85,6 +85,8 @@ use super::variable_positions::VariablePositions;
 ///   - in `stopifnot()`, as in `stopifnot(length(idx) > 0)`.
 /// - Variables and fields last assigned a value that isn't zero or empty, as
 ///   in `idx <- c(1, 3); x[-idx]`.
+/// - Variables and fields last assigned the length or dimension of the subsetted
+///   object, as in `n <- length(x); x[-n]`, if the object isn't modified since.
 /// - Named arguments in `[]`, such as `dt[x, roll = -tol]`.
 ///
 /// ## Limitations
@@ -125,7 +127,10 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
             Some(reference) => {
                 let is_group_size = position == 0 && index_count <= 2 && reference.text == ".N";
                 let variables = VariablePositions::for_node(ast.syntax());
-                match reference_status(&unary, reference, &variables)? {
+                let status = reference_status(&unary, reference, &variables, |value| {
+                    measured_object(ast, value, position, index_count)
+                })?;
+                match status {
                     IndexStatus::Safe => continue,
                     // Exempt `.N` only after checking for an explicit zero assignment.
                     IndexStatus::Unknown if is_group_size => continue,
@@ -165,7 +170,6 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
 }
 
 /// Match a group size or the extent of the object along the indexed dimension.
-/// Restrict extent checks to variables: repeated calls can return different objects.
 fn is_subset_extent(
     subset: &RSubset,
     operand: &AnyRExpression,
@@ -181,16 +185,34 @@ fn is_subset_extent(
     if name == "n" && index_count == 1 && matches!(package.as_deref(), None | Some("dplyr")) {
         return Ok(call.arguments()?.items().is_empty());
     }
+    Ok(measured_object(subset, operand, position, index_count)?.is_some())
+}
+
+/// Return the subsetted object if `expression` is its extent along the indexed
+/// dimension, such as `length(x)` for `x[-length(x)]`. Only match variables and
+/// fields: repeated calls can return different objects.
+fn measured_object(
+    subset: &RSubset,
+    expression: &AnyRExpression,
+    position: usize,
+    index_count: usize,
+) -> anyhow::Result<Option<Reference>> {
+    let AnyRExpression::RCall(call) = expression else {
+        return Ok(None);
+    };
+    let Some((name, package)) = call_name_and_package(call)? else {
+        return Ok(None);
+    };
     if !matches!(package.as_deref(), None | Some("base"))
         || !matches!(
             (index_count, position, name.as_str()),
             (1, 0, "length" | "ncol" | "NCOL") | (2, 0, "nrow" | "NROW") | (2, 1, "ncol" | "NCOL")
         )
     {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(object) = reference(&subset.function()?) else {
-        return Ok(false);
+        return Ok(None);
     };
-    has_single_reference_argument(call, &object.text)
+    Ok(has_single_reference_argument(call, &object.text)?.then_some(object))
 }

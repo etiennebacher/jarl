@@ -13,10 +13,13 @@ use super::syntax::{
 use super::variable_positions::{VariablePositions, written_name};
 use crate::utils::{Formals, get_arg, get_arg_by_name};
 
+/// `measured_object` returns the subsetted object when the given expression
+/// is its length or dimension.
 pub(super) fn reference_status(
     unary: &RUnaryExpression,
     reference: Reference,
     variables: &VariablePositions,
+    measured_object: impl Fn(&AnyRExpression) -> anyhow::Result<Option<Reference>>,
 ) -> anyhow::Result<IndexStatus> {
     let target = Target {
         name: reference.text,
@@ -29,13 +32,53 @@ pub(super) fn reference_status(
 
     // A length check accepts zero values. Check the assignment first so
     // `idx <- c(0, 0); if (length(idx)) x[-idx]` still warns.
+    let mut is_stored_extent = false;
     if let Some(value) = target.assigned_value(&scopes)? {
         match classify(&value)?.status() {
             IndexStatus::Unknown => {}
             status => return Ok(status),
         }
+        if let Some(object) = measured_object(&unparenthesized(value.clone())?)? {
+            is_stored_extent = is_unchanged_since(&value, unary, object, variables)?;
+        }
     }
-    target.guarded_index(&scopes)
+    // A condition can still prove that the extent is zero, as in
+    // `n <- length(x); if (n == 0) x[-n]`.
+    Ok(match target.guarded_index(&scopes)? {
+        IndexStatus::Unknown if is_stored_extent => IndexStatus::Safe,
+        status => status,
+    })
+}
+
+/// Check that `object` is the same at `value`, where it is measured, and at
+/// `unary`, where it is subsetted. It isn't in these cases:
+/// - it is modified in between: `n <- length(x); x <- f(); x[-n]`;
+/// - the use is in a function with its own object of that name:
+///   `n <- length(x); lapply(l, function(x) x[-n])`.
+fn is_unchanged_since(
+    value: &AnyRExpression,
+    unary: &RUnaryExpression,
+    object: Reference,
+    variables: &VariablePositions,
+) -> anyhow::Result<bool> {
+    let object = Target {
+        name: object.text,
+        root: object.root,
+        position: unary.range().start(),
+        variables,
+    };
+    let measured_at = value.range().start();
+    for scope in object.scopes(unary)?.ancestors {
+        if let Some(write) = scope.last_write
+            && write.range().start() > measured_at
+        {
+            return Ok(false);
+        }
+        if scope.node.text_trimmed_range().contains(measured_at) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The ancestors of a use within its function, and the function where the

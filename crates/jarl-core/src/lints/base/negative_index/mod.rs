@@ -1145,14 +1145,145 @@ mod tests {
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
-        assert_snapshot!(snapshot_lint("idx <- length(x); x[-idx]"), @"
+    }
+
+    #[test]
+    fn test_no_lint_negative_index_stored_extent() {
+        for code in [
+            "n <- length(x); x[-n]",
+            "n = base::length(x); x[-n]",
+            "(length(x)) -> n; x[-n]",
+            "n <- nrow(df); df[-n, ]",
+            "n <- NROW(df); df[-n, ]",
+            "p <- ncol(m); m[, -p]",
+            "p <- NCOL(m); m[, -p]",
+            "obj$n <- length(x); x[-obj$n]",
+            "n <- length(obj$a); obj$a[-n]",
+            "n <- length(x); lapply(l, function(v) x[-n])",
+            // The object is written before it is measured, or after it is subsetted.
+            "x <- f(); n <- length(x); x[-n]",
+            "n <- length(x); x <- x[-n]",
+            "for (i in 1:3) { n <- length(x); x <- x[-n] }",
+        ] {
+            expect_no_lint(code, "negative_index", None);
+        }
+    }
+
+    #[test]
+    fn test_lint_negative_index_stored_extent() {
+        // The last assigned value isn't the extent itself.
+        assert_snapshot!(snapshot_lint("n <- length(x) - 1; x[-n]"), @"
+        warning: negative_index
+         --> <test>:1:23
+          |
+        1 | n <- length(x) - 1; x[-n]
+          |                       -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("n <- length(x); n <- n - 1; x[-n]"), @"
+        warning: negative_index
+         --> <test>:1:31
+          |
+        1 | n <- length(x); n <- n - 1; x[-n]
+          |                               -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("n <- length(x); if (a) n <- f(); x[-n]"), @"
+        warning: negative_index
+         --> <test>:1:36
+          |
+        1 | n <- length(x); if (a) n <- f(); x[-n]
+          |                                    -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("n <- other::length(x); x[-n]"), @"
+        warning: negative_index
+         --> <test>:1:26
+          |
+        1 | n <- other::length(x); x[-n]
+          |                          -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The measured object isn't the subsetted one.
+        assert_snapshot!(snapshot_lint("n <- length(y); x[-n]"), @"
+        warning: negative_index
+         --> <test>:1:19
+          |
+        1 | n <- length(y); x[-n]
+          |                   -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("n <- nrow(df); df$a[-n]"), @"
         warning: negative_index
          --> <test>:1:21
           |
-        1 | idx <- length(x); x[-idx]
-          |                     ---- If this index is empty or zero, negating it drops every element instead of none.
+        1 | n <- nrow(df); df$a[-n]
+          |                     -- If this index is empty or zero, negating it drops every element instead of none.
           |
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("n <- length(x); lapply(l, function(x) x[-n])"), @"
+        warning: negative_index
+         --> <test>:1:41
+          |
+        1 | n <- length(x); lapply(l, function(x) x[-n])
+          |                                         -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The measured dimension isn't the indexed one.
+        assert_snapshot!(snapshot_lint("n <- nrow(df); df[, -n]"), @"
+        warning: negative_index
+         --> <test>:1:21
+          |
+        1 | n <- nrow(df); df[, -n]
+          |                     -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The object changes after it is measured.
+        assert_snapshot!(snapshot_lint("n <- length(x); x <- f(); x[-n]"), @"
+        warning: negative_index
+         --> <test>:1:29
+          |
+        1 | n <- length(x); x <- f(); x[-n]
+          |                             -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("n <- length(x); for (i in 1:3) { x[-n]; x <- f() }"), @"
+        warning: negative_index
+         --> <test>:1:36
+          |
+        1 | n <- length(x); for (i in 1:3) { x[-n]; x <- f() }
+          |                                    -- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The condition proves that the extent is zero.
+        assert_snapshot!(snapshot_lint("n <- length(x); if (n == 0) x[-n]"), @"
+        warning: negative_index
+         --> <test>:1:31
+          |
+        1 | n <- length(x); if (n == 0) x[-n]
+          |                               -- This index is zero, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
     }

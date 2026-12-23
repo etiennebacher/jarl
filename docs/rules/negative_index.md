@@ -73,6 +73,8 @@ nothing:
   - in `stopifnot()`, as in `stopifnot(length(idx) > 0)`.
 - Variables and fields last assigned a value that isn't zero or empty, as
   in `idx <- c(1, 3); x[-idx]`.
+- Variables and fields last assigned the length or dimension of the subsetted
+  object, as in `n <- length(x); x[-n]`, if the object isn't modified since.
 - Named arguments in `[]`, such as `dt[x, roll = -tol]`.
 
 ## Limitations
