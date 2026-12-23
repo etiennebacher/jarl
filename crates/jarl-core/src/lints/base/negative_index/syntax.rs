@@ -46,14 +46,19 @@ pub(super) fn reference(expression: &AnyRExpression) -> Option<Reference> {
 /// Match one argument with the given reference, including named arguments
 /// such as `length(x = idx)`.
 pub(super) fn has_single_reference_argument(call: &RCall, text: &str) -> anyhow::Result<bool> {
+    Ok(only_argument(call)?
+        .and_then(|argument| reference(&argument))
+        .is_some_and(|reference| reference.text == text))
+}
+
+/// Return the value of the only argument of `call`. Return `None` if `call`
+/// has no argument or several.
+pub(super) fn only_argument(call: &RCall) -> anyhow::Result<Option<AnyRExpression>> {
     let arguments = call.arguments()?.items();
     if arguments.len() != 1 {
-        return Ok(false);
+        return Ok(None);
     }
-    let Some(argument) = get_arg_by_position(&arguments, 1).and_then(|arg| arg.value()) else {
-        return Ok(false);
-    };
-    Ok(reference(&argument).is_some_and(|reference| reference.text == text))
+    Ok(get_arg_by_position(&arguments, 1).and_then(|arg| arg.value()))
 }
 
 /// Read the name and optional package of a plain or namespace-qualified call.

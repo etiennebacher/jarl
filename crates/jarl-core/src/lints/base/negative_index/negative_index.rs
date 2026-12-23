@@ -6,7 +6,7 @@ use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
 use super::index_value::{IndexStatus, classify};
-use super::reference_status::reference_status;
+use super::reference_status::{reference_status, which_status};
 use super::syntax::{
     Reference, call_name_and_package, has_single_reference_argument, reference, unparenthesized,
 };
@@ -83,6 +83,9 @@ use super::variable_positions::VariablePositions;
 ///     include `return()`, `stop()`, `break`, `next`, `rlang::abort()`,
 ///     `cli::cli_abort()`, and `testthat::skip()`;
 ///   - in `stopifnot()`, as in `stopifnot(length(idx) > 0)`.
+/// - Calls to `which()` checked in the same places, as in
+///   `if (any(bad)) x[-which(bad)]` or
+///   `if (length(which(bad)) > 0) x[-which(bad)]`.
 /// - Variables and fields last assigned a value that isn't zero or empty, as
 ///   in `idx <- c(1, 3); x[-idx]`.
 /// - Variables and fields last assigned the length or dimension of the subsetted
@@ -139,6 +142,13 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
             }
             None => match classify(&operand)?.status() {
                 IndexStatus::Safe => continue,
+                IndexStatus::Unknown => {
+                    let variables = VariablePositions::for_node(ast.syntax());
+                    match which_status(&unary, &operand, &variables)? {
+                        IndexStatus::Safe => continue,
+                        status => status,
+                    }
+                }
                 status => status,
             },
         };

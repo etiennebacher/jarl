@@ -263,6 +263,177 @@ mod tests {
     }
 
     #[test]
+    fn test_no_lint_negative_index_which_guards() {
+        for code in [
+            "if (any(bad)) x[-which(bad)]",
+            "if (any(bad)) x <- x[-which(bad)]",
+            "if (any(bad, na.rm = TRUE)) x[-base::which(x = bad)]",
+            "if (any(x>1)) x <- x[-which(x > 1)]",
+            "if (any(is.na(df$a)) && verbose) df[-which(is.na(df$a)), ]",
+            "if (length(which(bad)) > 0) x[-which(bad)]",
+            "if (length(which(bad))) x[-which(bad)]",
+            "if (!any(bad)) NULL else x[-which(bad)]",
+            "any(bad) && all(x[-which(bad)] > 0)",
+            "function(x, bad) { if (!any(bad)) return(x); x[-which(bad)] }",
+            "stopifnot(any(bad)); x[-which(bad)]",
+            "if (any(bad)) lapply(l, function(v) v[-which(bad)])",
+        ] {
+            expect_no_lint(code, "negative_index", None);
+        }
+    }
+
+    #[test]
+    fn test_no_lint_negative_index_else_if_guards() {
+        for code in [
+            "if (a) stop('a') else if (!length(idx)) stop('b'); x[-idx]",
+            "if (a) stop('a') else if (b) stop('b') else if (!length(idx)) stop('c'); x[-idx]",
+            "if (a) stop('a') else if (length(idx) > 0) print(idx) else stop('c'); x[-idx]",
+            "if (length(idx) > 1) print(idx) else if (!length(idx)) stop('b'); x[-idx]",
+            "if (a) { idx <- f(); stop('a') } else if (!length(idx)) stop('b'); x[-idx]",
+        ] {
+            expect_no_lint(code, "negative_index", None);
+        }
+    }
+
+    #[test]
+    fn test_lint_negative_index_which_guards() {
+        // Another condition doesn't prove that `which()` is nonempty.
+        assert_snapshot!(snapshot_lint("if (any(good)) x[-which(bad)]"), @"
+        warning: negative_index
+         --> <test>:1:18
+          |
+        1 | if (any(good)) x[-which(bad)]
+          |                  ----------- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (any(bad, good)) x[-which(bad)]"), @"
+        warning: negative_index
+         --> <test>:1:23
+          |
+        1 | if (any(bad, good)) x[-which(bad)]
+          |                       ----------- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (all(bad)) x[-which(bad)]"), @"
+        warning: negative_index
+         --> <test>:1:17
+          |
+        1 | if (all(bad)) x[-which(bad)]
+          |                 ----------- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (length(bad) > 0) x[-which(bad)]"), @"
+        warning: negative_index
+         --> <test>:1:24
+          |
+        1 | if (length(bad) > 0) x[-which(bad)]
+          |                        ----------- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // A variable in the condition is modified after the check.
+        assert_snapshot!(snapshot_lint("if (any(bad)) { bad <- f(); x[-which(bad)] }"), @"
+        warning: negative_index
+         --> <test>:1:31
+          |
+        1 | if (any(bad)) { bad <- f(); x[-which(bad)] }
+          |                               ----------- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (any(x > y)) { y <- 2; x[-which(x > y)] }"), @"
+        warning: negative_index
+         --> <test>:1:29
+          |
+        1 | if (any(x > y)) { y <- 2; x[-which(x > y)] }
+          |                             ------------- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (any(bad)) lapply(l, function(bad) x[-which(bad)])"), @"
+        warning: negative_index
+         --> <test>:1:41
+          |
+        1 | if (any(bad)) lapply(l, function(bad) x[-which(bad)])
+          |                                         ----------- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The condition proves that `which()` is empty.
+        assert_snapshot!(snapshot_lint("if (!any(bad)) x[-which(bad)]"), @"
+        warning: negative_index
+         --> <test>:1:18
+          |
+        1 | if (!any(bad)) x[-which(bad)]
+          |                  ----------- This index is empty, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle an empty index explicitly.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_lint_negative_index_is_na_check() {
+        // A value that isn't `NA` can still be zero.
+        assert_snapshot!(snapshot_lint("if (!is.na(idx)) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:20
+          |
+        1 | if (!is.na(idx)) x[-idx]
+          |                    ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_lint_negative_index_else_if_guards() {
+        // The branch for `b` continues without a check.
+        assert_snapshot!(snapshot_lint("if (a) stop('a') else if (b) print(b) else if (!length(idx)) stop('c'); x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:75
+          |
+        1 | if (a) stop('a') else if (b) print(b) else if (!length(idx)) stop('c'); x[-idx]
+          |                                                                           ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (a) print(a) else if (!length(idx)) stop('b'); x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:53
+          |
+        1 | if (a) print(a) else if (!length(idx)) stop('b'); x[-idx]
+          |                                                     ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // A branch that continues modifies the index.
+        assert_snapshot!(snapshot_lint("if (a) stop('a') else if (!length(idx)) stop('b') else idx <- f(); x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:70
+          |
+        1 | if (a) stop('a') else if (!length(idx)) stop('b') else idx <- f(); x[-idx]
+          |                                                                      ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
     fn test_lint_negative_index() {
         assert_snapshot!(snapshot_lint("x[-0]"), @"
         warning: negative_index

@@ -69,33 +69,39 @@ impl VariablePositions {
         Self { root, writes, guards }
     }
 
-    /// Checks whether a write of `name` can start inside `range` and before
+    /// Checks whether a write of any of `names` can start inside `range` and before
     /// `end`. A `false` result is exact. A `true` result still needs a full
     /// check, because the write may be in a nested function or may not have
     /// happened yet.
-    pub(super) fn may_write(&self, name: &str, range: TextRange, end: TextSize) -> bool {
-        self.last_write(name, range.start(), range.end().min(end))
+    pub(super) fn may_write(&self, names: &[String], range: TextRange, end: TextSize) -> bool {
+        self.last_write(names, range.start(), range.end().min(end))
             .is_some()
     }
 
-    /// The last start of a write of `name` in `lower..upper`.
+    /// The last start of a write of any of `names` in `lower..upper`.
     pub(super) fn last_write(
         &self,
-        name: &str,
+        names: &[String],
         lower: TextSize,
         upper: TextSize,
     ) -> Option<TextSize> {
-        last_in(self.writes.get(name)?, lower, upper)
+        let writes = names.iter().filter_map(|name| self.writes.get(name));
+        writes
+            .filter_map(|positions| last_in(positions, lower, upper))
+            .max()
     }
 
-    /// The last start of a possible guard on `name` in `lower..upper`.
+    /// The last start of a possible guard on any of `names` in `lower..upper`.
     pub(super) fn last_guard(
         &self,
-        name: &str,
+        names: &[String],
         lower: TextSize,
         upper: TextSize,
     ) -> Option<TextSize> {
-        last_in(self.guards.get(name)?, lower, upper)
+        let guards = names.iter().filter_map(|name| self.guards.get(name));
+        guards
+            .filter_map(|positions| last_in(positions, lower, upper))
+            .max()
     }
 }
 

@@ -71,6 +71,9 @@ nothing:
     include `return()`, `stop()`, `break`, `next`, `rlang::abort()`,
     `cli::cli_abort()`, and `testthat::skip()`;
   - in `stopifnot()`, as in `stopifnot(length(idx) > 0)`.
+- Calls to `which()` checked in the same places, as in
+  `if (any(bad)) x[-which(bad)]` or
+  `if (length(which(bad)) > 0) x[-which(bad)]`.
 - Variables and fields last assigned a value that isn't zero or empty, as
   in `idx <- c(1, 3); x[-idx]`.
 - Variables and fields last assigned the length or dimension of the subsetted
