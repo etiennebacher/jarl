@@ -95,9 +95,9 @@ fn test_jarl_with_tabs_on_earlier_lines() -> anyhow::Result<()> {
      --> test.R:4:2
       |
     4 |     any(is.na(x))
-      |     ------------- `any(is.na(...))` is inefficient.
+      |     ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -132,9 +132,9 @@ fn test_jarl_with_tabs() -> anyhow::Result<()> {
      --> test.R:1:3
       |
     1 |         any(is.na(x))
-      |         ------------- `any(is.na(...))` is inefficient.
+      |         ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -255,6 +255,204 @@ Value is `r 变量`.
     ----- stdout -----
     ── Summary ──────────────────────────────────────
     All checks passed!
+
+    ----- stderr -----
+    "
+    );
+
+    Ok(())
+}
+
+// https://github.com/etiennebacher/jarl/issues/828
+#[test]
+fn test_syntax_errors_do_not_report_empty_file() -> anyhow::Result<()> {
+    let case = CliTest::with_file("test.R", "1 +")?;
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("ALL")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 255
+    ----- stdout -----
+
+    ----- stderr -----
+    error: Expected an expression but instead found the end of the file.
+     --> test.R:1:4
+      |
+    1 | 1 +
+      |    ^
+      |
+    "
+    );
+
+    let case = CliTest::with_file("test.R", "any(is.na(x))\n1 +")?;
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("ALL")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 255
+    ----- stdout -----
+    warning: any_is_na
+     --> test.R:1:1
+      |
+    1 | any(is.na(x))
+      | ------------- `any(is.na(x))` is inefficient.
+      |
+      = help: Use `anyNA(x)` instead.
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
+
+    ----- stderr -----
+    error: Expected an expression but instead found the end of the file.
+     --> test.R:2:4
+      |
+    2 | 1 +
+      |    ^
+      |
+    "
+    );
+
+    Ok(())
+}
+
+#[test]
+fn test_empty_file_still_reports_empty_and_comment_only_files() -> anyhow::Result<()> {
+    let case = CliTest::with_file("test.R", "")?;
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("ALL")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: empty_file
+     --> test.R:1:1
+      |
+    1 |
+      | - This file is empty or only contains comments.
+      |
+      = help: Consider deleting the file.
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
+
+    ----- stderr -----
+    "
+    );
+
+    let case = CliTest::with_file("test.R", "# just a comment")?;
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("ALL")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: empty_file
+     --> test.R:1:1
+      |
+    1 | # just a comment
+      | - This file is empty or only contains comments.
+      |
+      = help: Consider deleting the file.
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
+
+    ----- stderr -----
+    "
+    );
+
+    let case = CliTest::with_file("test.R", "\u{feff}")?;
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("ALL")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: empty_file
+     --> test.R:1:1
+      |
+    1 | ﻿
+      | - This file is empty or only contains comments.
+      |
+      = help: Consider deleting the file.
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
+
+    ----- stderr -----
+    "
+    );
+
+    let case = CliTest::with_file("test.R", "\u{feff}# comment")?;
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("ALL")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: empty_file
+     --> test.R:1:1
+      |
+    1 | ﻿# comment
+      | - This file is empty or only contains comments.
+      |
+      = help: Consider deleting the file.
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
 
     ----- stderr -----
     "

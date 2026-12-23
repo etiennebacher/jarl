@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/coalesce/mod.rs
-expression: "get_fixed_text(vec![\"# leading comment\\nif (is.null(x)) {\\n  y\\n} else x\",\n\"if (is.null(x)) {\\n  # hello there\\n  y\\n} else x\",\n\"if (is.null(x)) {\\n  y\\n} else x # trailing comment\",], \"coalesce\",\nSome(\"4.5\"))"
+expression: "get_fixed_text(vec![\"# leading comment\\nif (is.null(x)) {\\n  y\\n} else x\",\n\"if (is.null(x)) {\\n  # hello there\\n  y\\n} else x\",\n\"if (is.null(x)) {\\n  y\\n} else x # trailing comment\",], \"coalesce\",\nSome(\"4.4\"))"
 ---
 OLD:
 ====

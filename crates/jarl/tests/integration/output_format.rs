@@ -23,9 +23,9 @@ fn test_output_default() -> anyhow::Result<()> {
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_duplicated
      --> test2.R:1:1
@@ -68,7 +68,7 @@ fn test_output_concise() -> anyhow::Result<()> {
     success: false
     exit_code: 1
     ----- stdout -----
-    test.R [1:1] any_is_na `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.
+    test.R [1:1] any_is_na `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.
     test2.R [1:1] any_duplicated `any(duplicated(...))` is inefficient. Use `anyDuplicated(...) > 0` instead.
 
     ── Summary ──────────────────────────────────────
@@ -107,9 +107,9 @@ fn test_output_full() -> anyhow::Result<()> {
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
     warning: any_duplicated
      --> test2.R:1:1
@@ -157,8 +157,8 @@ fn test_output_json() -> anyhow::Result<()> {
         {
           "message": {
             "name": "any_is_na",
-            "body": "`any(is.na(...))` is inefficient.",
-            "suggestion": "Use `anyNA(...)` instead."
+            "body": "`any(is.na(x))` is inefficient.",
+            "suggestion": "Use `anyNA(x)` instead."
           },
           "filename": "test.R",
           "range": [
@@ -240,8 +240,8 @@ fn test_output_json() -> anyhow::Result<()> {
         {
           "message": {
             "name": "any_is_na",
-            "body": "`any(is.na(...))` is inefficient.",
-            "suggestion": "Use `anyNA(...)` instead."
+            "body": "`any(is.na(x))` is inefficient.",
+            "suggestion": "Use `anyNA(x)` instead."
           },
           "filename": "test.R",
           "range": [
@@ -326,7 +326,7 @@ fn test_output_github() -> anyhow::Result<()> {
     success: false
     exit_code: 1
     ----- stdout -----
-    ::warning title=Jarl (any_is_na),file=test.R,line=1,col=1::test.R:1:1 [any_is_na] `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.
+    ::warning title=Jarl (any_is_na),file=test.R,line=1,col=1::test.R:1:1 [any_is_na] `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.
     ::warning title=Jarl (any_duplicated),file=test2.R,line=1,col=1::test2.R:1:1 [any_duplicated] `any(duplicated(...))` is inefficient. Use `anyDuplicated(...) > 0` instead.
 
     ----- stderr -----
@@ -349,7 +349,7 @@ fn test_output_github() -> anyhow::Result<()> {
     success: false
     exit_code: 1
     ----- stdout -----
-    ::warning title=Jarl (any_is_na),file=test.R,line=1,col=1::test.R:1:1 [any_is_na] `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.
+    ::warning title=Jarl (any_is_na),file=test.R,line=1,col=1::test.R:1:1 [any_is_na] `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.
     ::warning title=Jarl (any_duplicated),file=test2.R,line=1,col=1::test2.R:1:1 [any_duplicated] `any(duplicated(...))` is inefficient. Use `anyDuplicated(...) > 0` instead.
 
     ----- stderr -----
@@ -415,10 +415,10 @@ fn test_output_sarif() -> anyhow::Result<()> {
                     {
                       "id": "any_is_na",
                       "shortDescription": {
-                        "text": "`any(is.na(...))` is inefficient."
+                        "text": "`any(is.na(x))` is inefficient."
                       },
                       "help": {
-                        "text": "`any(is.na(...))` is inefficient."
+                        "text": "`any(is.na(x))` is inefficient."
                       },
                       "helpUri": "https://jarl.etiennebacher.com/rules/any_is_na",
                       "defaultConfiguration": {
@@ -440,7 +440,7 @@ fn test_output_sarif() -> anyhow::Result<()> {
                   "ruleIndex": 1,
                   "level": "warning",
                   "message": {
-                    "text": "`any(is.na(...))` is inefficient. Use `anyNA(...)` instead."
+                    "text": "`any(is.na(x))` is inefficient. Use `anyNA(x)` instead."
                   },
                   "locations": [
                     {
@@ -461,7 +461,7 @@ fn test_output_sarif() -> anyhow::Result<()> {
                   "fixes": [
                     {
                       "description": {
-                        "text": "`any(is.na(...))` is inefficient. Use `anyNA(...)` instead."
+                        "text": "`any(is.na(x))` is inefficient. Use `anyNA(x)` instead."
                       },
                       "artifactChanges": [
                         {
@@ -573,9 +573,9 @@ fn test_with_parsing_error() -> anyhow::Result<()> {
      --> test.R:1:1
       |
     1 | any(is.na(x))
-      | ------------- `any(is.na(...))` is inefficient.
+      | ------------- `any(is.na(x))` is inefficient.
       |
-      = help: Use `anyNA(...)` instead.
+      = help: Use `anyNA(x)` instead.
 
 
     ── Summary ──────────────────────────────────────
@@ -606,7 +606,7 @@ fn test_with_parsing_error() -> anyhow::Result<()> {
     success: false
     exit_code: 255
     ----- stdout -----
-    test.R [1:1] any_is_na `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.
+    test.R [1:1] any_is_na `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.
 
     ── Summary ──────────────────────────────────────
     Found 1 error.
@@ -636,8 +636,8 @@ fn test_with_parsing_error() -> anyhow::Result<()> {
         {
           "message": {
             "name": "any_is_na",
-            "body": "`any(is.na(...))` is inefficient.",
-            "suggestion": "Use `anyNA(...)` instead."
+            "body": "`any(is.na(x))` is inefficient.",
+            "suggestion": "Use `anyNA(x)` instead."
           },
           "filename": "test.R",
           "range": [
@@ -701,7 +701,7 @@ fn test_with_parsing_error() -> anyhow::Result<()> {
     success: false
     exit_code: 255
     ----- stdout -----
-    ::warning title=Jarl (any_is_na),file=test.R,line=1,col=1::test.R:1:1 [any_is_na] `any(is.na(...))` is inefficient. Use `anyNA(...)` instead.
+    ::warning title=Jarl (any_is_na),file=test.R,line=1,col=1::test.R:1:1 [any_is_na] `any(is.na(x))` is inefficient. Use `anyNA(x)` instead.
 
     ----- stderr -----
     Error: test2.R:1:5 Expected `)` but instead found the end of the file.
@@ -775,8 +775,8 @@ fn test_output_json_fix_safety() -> anyhow::Result<()> {
         {
           "message": {
             "name": "any_is_na",
-            "body": "`any(is.na(...))` is inefficient.",
-            "suggestion": "Use `anyNA(...)` instead."
+            "body": "`any(is.na(x))` is inefficient.",
+            "suggestion": "Use `anyNA(x)` instead."
           },
           "filename": "safe.R",
           "range": [
@@ -804,26 +804,26 @@ fn test_output_json_fix_safety() -> anyhow::Result<()> {
         {
           "message": {
             "name": "all_equal",
-            "body": "If `all.equal()` is false, it will return a string and not `FALSE`.",
-            "suggestion": "Wrap `all.equal()` in `isTRUE()`, or replace it by `identical()` if no tolerance is required."
+            "body": "When the objects differ, `all.equal()` will return a string, not `FALSE`.",
+            "suggestion": "Wrap it in `isTRUE()`, or use `identical()` if no tolerance is needed."
           },
           "filename": "unsafe.R",
           "range": [
-            0,
+            1,
             16
           ],
           "location": {
             "row": 1,
-            "column": 0
+            "column": 1
           },
           "fix": {
             "edits": [
               {
                 "range": [
-                  0,
+                  1,
                   16
                 ],
-                "content": "!isTRUE(all.equal(x, y))"
+                "content": "isTRUE(all.equal(x, y))"
               }
             ],
             "to_skip": false,

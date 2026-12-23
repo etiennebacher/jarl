@@ -8,12 +8,16 @@
 
   * `apply_paste` (#563)
   * `assignment_on_if_no_else` (#605, @christopherkenny)
+  * `dollar_extraction` (#841)
   * `function_return` (#750)
   * `if_switch` (#812)
+  * `implicit_drop` (#846)
   * `keyword_quote` (#825)
   * `list_comparison` (#572, @Yousa-Mirage)
   * `negative_index` (#771, @Yousa-Mirage)
   * `null_list` (#785, @JosephBARBIERDARNAL)
+  * `one_call_pipe` (#737, @Yousa-Mirage)
+  * `pipe_call` (#736, @Yousa-Mirage)
   * `terminal_close` (#811)
   * `todo_comment` (#739, @Yousa-Mirage)
   * `too_many_unnamed_arguments` (#552)
@@ -23,8 +27,12 @@
 
   * The `seq2` rule now also reports `seq_len(length(...))` and suggests `seq_along(...)`
     (#761, @JosephBARBIERDARNAL).
-  * `outer_negation` now reports cases with `!` both inside and outside the call (#779,
-    @Yousa-Mirage).
+  * `outer_negation` now reports cases with `!` both inside and outside
+    the call (#779, @Yousa-Mirage).
+  * `any_is_na` now reports `any(is.na(x), is.na(y))` and suggests
+    `anyNA(x) || anyNA(y)` (#848, @Yousa-Mirage).
+  * `any_duplicated` now reports `any(duplicated(x), duplicated(y))` and suggests
+    `anyDuplicated(x) > 0 || anyDuplicated(y) > 0` (#849, @Yousa-Mirage).
 
 * Jarl handles parsing errors better, which may lead to more code being analysed
   in files with parsing errors (#762). Thanks to Davis Vaughan for his work
@@ -43,6 +51,17 @@
   `--config "lint.select = ['any_is_na']"` (#804).
 
 ### Bug fixes
+
+* Files with syntax errors no longer report `empty_file`, and the LSP now
+  publishes recovered lint diagnostics on files with syntax errors instead of
+  ignoring them (#828, @sugarzzzcccsss).
+
+* `all_equal` now also reports `all.equal()` in parentheses, in operands of
+  `&&`, `||`, `&`, and `|`, at the end of a pipe, and in `isFALSE()` with a
+  named argument or a pipe, as in `a |> all.equal(b) |> isFALSE()`. Its fixes
+  no longer remove comments placed after `!`, keep namespaces and line breaks,
+  and add parentheses where `!` would change the meaning of the surrounding
+  code (#833, @Yousa-Mirage).
 
 * `undesirable_operator` no longer reports `:::` when it accesses the package
   the file belongs to, e.g. `mypkg:::fun()` in the tests of `mypkg` (#819).
@@ -85,6 +104,37 @@
   `NA`, which used to stop the analysis for the entire file (#816).
 
 * Improve robustness of `unused_function`, leading to fewer false negatives (#822).
+
+* `numeric_leading_zero` now also reports integer literals that start with `.`,
+  such as `.5e3L` and `.5L`, and its diagnostics show the suggested number
+  (#834, @Yousa-Mirage).
+
+* `coalesce` fixes now add parentheses where needed, e.g.
+  `if (is.null(x)) a + b else x` becomes `x %||% (a + b)` instead of
+  `x %||% a + b`. There is no fix anymore when `x` contains a function call,
+  because `%||%` evaluates `x` once instead of twice (#835, @Yousa-Mirage).
+
+* `class_equals` now also reports comparisons in parentheses or combined with
+  logical operators in `if` and `while` conditions. It doesn't report
+  `"a" %in% class(x)` anymore (#837, @Yousa-Mirage).
+
+* `dplyr_filter_out`, `dplyr_group_by_ungroup`,  and `rep_times_ignored` now
+  recognize argument names in backticks or quotes, such as `` `.by` = grp ``
+  (#847, @Yousa-Mirage).
+
+* `any_duplicated`, `any_is_na`, `condition_message`, `expect_match`,
+  `expect_no_match`, `length_levels`, and `which_grepl` don't drop arguments in
+  pipes anymore. They now also report the same patterns with `%>%`
+  (#845, @Yousa-Mirage).
+
+* `any_is_na` doesn't report `any()` with named arguments other than `na.rm`
+  now. It also doesn't fix `NA %in% x` and `NA %notin% x` anymore, because they
+  may differ from `anyNA(x)` when `x` is a data frame or contains `NaN`
+  (#848, @Yousa-Mirage).
+
+* `any_duplicated` fixes now add parentheses where needed. It also doesn't
+  report `any()` with named arguments other than `na.rm` anymore
+  (#849, @Yousa-Mirage).
 
 ## 0.7.1
 

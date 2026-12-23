@@ -5,8 +5,8 @@
 
 ## What it does
 
-Checks for double or complex values with a decimal component and a
-leading `.`.
+Checks for numeric literals that start with `.`, such as `.1`, `.5e3L`,
+or `.2i`.
 
 ## Why is this bad?
 

@@ -1126,6 +1126,7 @@ dependencies = [
  "insta",
  "jarl-core",
  "jarl-lsp",
+ "rayon",
  "regex",
  "serde",
  "serde_json",

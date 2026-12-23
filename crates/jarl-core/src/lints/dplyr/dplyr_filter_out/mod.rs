@@ -169,6 +169,17 @@ mod tests {
         x |> dplyr::filter_out(a <= 1, .by = grp)
         "
         );
+        assert_snapshot!(
+            snapshot_fix("x |> dplyr::filter(a > 1 | is.na(a), `.by` = grp)"),
+            @"
+        OLD:
+        ====
+        x |> dplyr::filter(a > 1 | is.na(a), `.by` = grp)
+        NEW:
+        ====
+        x |> dplyr::filter_out(a <= 1, `.by` = grp)
+        "
+        );
     }
 
     #[test]

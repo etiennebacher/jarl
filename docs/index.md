@@ -60,9 +60,9 @@ warning: any_is_na
  --> test.R:1:1
   |
 1 | any(is.na(x))
-  | ------------- `any(is.na(...))` is inefficient.
+  | ------------- `any(is.na(x))` is inefficient.
   |
-  = help: Use `anyNA(...)` instead.
+  = help: Use `anyNA(x)` instead.
 
 warning: all_equal
  --> test.R:3:5

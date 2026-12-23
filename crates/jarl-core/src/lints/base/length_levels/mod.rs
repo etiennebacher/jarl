@@ -41,7 +41,14 @@ mod tests {
         assert_snapshot!(
             "fix_output",
             get_fixed_text(
-                vec!["2:length(levels(x))", "2:length(levels(foo(a)))",],
+                vec![
+                    "2:length(levels(x))",
+                    "2:length(levels(foo(a)))",
+                    "base::length(base::levels(x))",
+                    "x |> base::levels() |> base::length()",
+                    "levels(x) %>% length()",
+                    "x %>% levels() %>% length()",
+                ],
                 "length_levels",
                 None
             )
@@ -54,6 +61,17 @@ mod tests {
         // Incomplete pipe chains should not trigger
         expect_no_lint("x |> length()", "length_levels", None);
         expect_no_lint("x |> levels()", "length_levels", None);
+        for code in [
+            "foo::length(levels(x))",
+            "length(foo::levels(x))",
+            "levels(x) |> foo::length()",
+            "x |> foo::levels() |> length()",
+            "levels(x) |> length(y)",
+            "x %>% levels(.) %>% length()",
+            "x %T>% levels() %>% length()",
+        ] {
+            expect_no_lint(code, "length_levels", None);
+        }
     }
 
     #[test]

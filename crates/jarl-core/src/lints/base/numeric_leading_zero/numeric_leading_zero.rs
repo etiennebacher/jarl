@@ -1,17 +1,15 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
 use air_r_syntax::*;
-use biome_rowan::{AstNode, SyntaxToken};
-
-pub struct NumericLeadingZero;
+use biome_rowan::AstNode;
 
 /// <!-- docs: start -->
 /// Version added: 0.0.19
 ///
 /// ## What it does
 ///
-/// Checks for double or complex values with a decimal component and a
-/// leading `.`.
+/// Checks for numeric literals that start with `.`, such as `.1`, `.5e3L`,
+/// or `.2i`.
 ///
 /// ## Why is this bad?
 ///
@@ -29,37 +27,27 @@ pub struct NumericLeadingZero;
 /// x <- 0.1
 /// ```
 /// <!-- docs: end -->
-impl Violation for NumericLeadingZero {
-    fn rule(&self) -> Rule {
-        Rule::NumericLeadingZero
-    }
-    fn body(&self) -> String {
-        "Include the leading zero for fractional numeric constants.".to_string()
-    }
-}
-
 pub fn numeric_leading_zero(ast: &AnyRValue) -> anyhow::Result<Option<Diagnostic>> {
-    let mut value: SyntaxToken<RLanguage>;
-    let mut value_text: &str = "";
-
-    if let Some(double) = ast.as_r_double_value() {
-        value = double.value_token()?;
-        value_text = value.text_trimmed();
-    }
-    if let Some(complex) = ast.as_r_complex_value() {
-        value = complex.value_token()?;
-        value_text = value.text_trimmed();
+    let token = match ast {
+        AnyRValue::RDoubleValue(value) => value.value_token()?,
+        AnyRValue::RIntegerValue(value) => value.value_token()?,
+        AnyRValue::RComplexValue(value) => value.value_token()?,
+        _ => return Ok(None),
     };
-
-    if value_text.starts_with(".") {
-        let range = ast.syntax().text_trimmed_range();
-        let diagnostic = Diagnostic::new(
-            NumericLeadingZero,
-            range,
-            Fix::new(range, format!("0{value_text}"), false),
-        );
-        return Ok(Some(diagnostic));
+    let text = token.text_trimmed();
+    if !text.starts_with('.') {
+        return Ok(None);
     }
 
-    Ok(None)
+    let fixed = format!("0{text}");
+    let range = ast.syntax().text_trimmed_range();
+    Ok(Some(Diagnostic::new(
+        ViolationData::new(
+            Rule::NumericLeadingZero,
+            "Numeric literals without a leading zero are harder to read.".to_string(),
+            Some(format!("Use `{fixed}` instead.")),
+        ),
+        range,
+        Fix::new(range, fixed, false),
+    )))
 }

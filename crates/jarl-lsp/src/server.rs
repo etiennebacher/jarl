@@ -1148,6 +1148,48 @@ select = ["ALL"]
         assert!(published.diagnostics.is_empty());
     }
 
+    #[test]
+    fn test_did_open_with_syntax_error_publishes_no_empty_file_diagnostic() {
+        let mut env = NotificationEnv::new("1 +\n");
+        env.did_open("1 +\n", 1);
+
+        let published = env.run_only_lint_task();
+        assert_eq!(published.uri, env.uri());
+        assert_eq!(published.version, Some(1));
+        assert!(
+            published.diagnostics.is_empty(),
+            "expected no diagnostics for syntax error, got {:?}",
+            published.diagnostics
+        );
+    }
+
+    #[test]
+    fn test_did_save_with_syntax_error_clears_stale_empty_file_diagnostic() {
+        let mut env = NotificationEnv::new("");
+        env.did_open("", 1);
+
+        let initial = env.run_only_lint_task();
+        assert!(
+            initial
+                .diagnostics
+                .iter()
+                .any(|d| d.code == Some(types::Code::String("empty_file".to_string()))),
+            "expected initial empty_file diagnostic, got {:?}",
+            initial.diagnostics
+        );
+
+        env.did_change("1 +\n", 2);
+        env.did_save();
+
+        let updated = env.run_only_lint_task();
+        assert_eq!(updated.version, Some(2));
+        assert!(
+            updated.diagnostics.is_empty(),
+            "saving syntax error must clear stale empty_file diagnostic, got {:?}",
+            updated.diagnostics
+        );
+    }
+
     fn create_test_snapshot(content: &str) -> DocumentSnapshot {
         let uri = Uri::parse("file:///test.R").unwrap();
         let key = DocumentKey::from(uri);

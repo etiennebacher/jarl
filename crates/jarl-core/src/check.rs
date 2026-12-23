@@ -456,6 +456,7 @@ pub fn get_checks(
         &mut checker,
         &package_file,
         Some(semantic),
+        has_parse_errors,
     )?;
 
     // Some rules have a fix available in their implementation but do not have
@@ -819,6 +820,7 @@ fn get_checks_roxygen(
                 &mut checker,
                 &PackageFileAnalysis::default(),
                 semantic.as_ref(),
+                false,
             )?;
         }
 
@@ -994,6 +996,7 @@ fn get_checks_rmd(
         &mut checker,
         &package_file,
         Some(&semantic),
+        has_parse_errors,
     )?;
 
     // Remap ranges from virtual-string offsets to original Rmd file offsets.

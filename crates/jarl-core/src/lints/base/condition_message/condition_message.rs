@@ -42,7 +42,7 @@ pub fn condition_message(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Di
             (inner_content, ast.syntax().clone(), Some(index))
         } else {
             let (inner_content, outer_syntax) = unwrap_or_return_none!(
-                get_nested_functions_content(ast, fn_name, fn_name, "paste0")?
+                get_nested_functions_content(ast, fn_name, fn_name, "base", "paste0", "base")?
             );
             (inner_content, outer_syntax, None)
         };

@@ -335,6 +335,13 @@ declare_rules! {
         fix: None,
         min_r_version: None,
     },
+    DollarExtraction => {
+        name: "dollar_extraction",
+        categories: [Susp],
+        default: Disabled,
+        fix: Unsafe,
+        min_r_version: None,
+    },
     DownloadFile => {
         name: "download_file",
         categories: [Susp],
@@ -468,6 +475,13 @@ declare_rules! {
         fix: None,
         min_r_version: None,
     },
+    ImplicitDrop => {
+        name: "implicit_drop",
+        categories: [Susp],
+        default: Disabled,
+        fix: None,
+        min_r_version: None,
+    },
     #[deprecated(version = "0.7.0", replacement = "undesirable_operator")]
     InternalFunction => {
         name: "internal_function",
@@ -595,6 +609,13 @@ declare_rules! {
         fix: Unsafe,
         min_r_version: None,
     },
+    PipeCall => {
+        name: "pipe_call",
+        categories: [Read],
+        default: Disabled,
+        fix: Safe,
+        min_r_version: None,
+    },
     PipeConsistency => {
         name: "pipe_consistency",
         categories: [Read],
@@ -607,6 +628,13 @@ declare_rules! {
         categories: [Corr],
         default: Enabled,
         fix: None,
+        min_r_version: None,
+    },
+    OneCallPipe => {
+        name: "one_call_pipe",
+        categories: [Read],
+        default: Disabled,
+        fix: Safe,
         min_r_version: None,
     },
     Quotes => {

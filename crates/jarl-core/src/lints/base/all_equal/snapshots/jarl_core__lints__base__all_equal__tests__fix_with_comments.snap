@@ -1,0 +1,52 @@
+---
+source: crates/jarl-core/src/lints/base/all_equal/mod.rs
+expression: "get_unsafe_fixed_text(vec![\"if (\\n  # A comment\\n  all.equal(a, b)\\n) message('equal')\",\n\"# leading comment\\nif (all.equal(a, b)) message('equal')\",\n\"if (all.equal(a, b)) message('equal') # trailing comment\",\n\"!# keep me\\nall.equal(a, b)\",\n\"if (all.equal(a,\\n# a comment\\n b)) message('equal')\",], \"all_equal\", None,)"
+---
+OLD:
+====
+if (
+  # A comment
+  all.equal(a, b)
+) message('equal')
+NEW:
+====
+if (
+  # A comment
+  isTRUE(all.equal(a, b))
+) message('equal')
+
+OLD:
+====
+# leading comment
+if (all.equal(a, b)) message('equal')
+NEW:
+====
+# leading comment
+if (isTRUE(all.equal(a, b))) message('equal')
+
+OLD:
+====
+if (all.equal(a, b)) message('equal') # trailing comment
+NEW:
+====
+if (isTRUE(all.equal(a, b))) message('equal') # trailing comment
+
+OLD:
+====
+!# keep me
+all.equal(a, b)
+NEW:
+====
+!# keep me
+isTRUE(all.equal(a, b))
+
+OLD:
+====
+if (all.equal(a,
+# a comment
+ b)) message('equal')
+NEW:
+====
+if (all.equal(a,
+# a comment
+ b)) message('equal')

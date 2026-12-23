@@ -1,6 +1,6 @@
 ---
 source: crates/jarl-core/src/lints/base/numeric_leading_zero/mod.rs
-expression: "get_fixed_text(vec![\"0.1 + .22-0.3-.2\", \"d <- 6.7 + .8i\", \".7i + .2 + .8i\",\n\"'some text .7'\",], \"numeric_leading_zero\", None)"
+expression: "get_fixed_text(vec![\"0.1 + .22-0.3-.2\", \"d <- 6.7 + .8i\", \".7i + .2 + .8i\",\n\"x <- .5e3L\", \"x <- -.5L\", \"x <- .1e-2i\",], \"numeric_leading_zero\", None)"
 ---
 OLD:
 ====
@@ -25,7 +25,21 @@ NEW:
 
 OLD:
 ====
-'some text .7'
+x <- .5e3L
 NEW:
 ====
-'some text .7'
+x <- 0.5e3L
+
+OLD:
+====
+x <- -.5L
+NEW:
+====
+x <- -0.5L
+
+OLD:
+====
+x <- .1e-2i
+NEW:
+====
+x <- 0.1e-2i

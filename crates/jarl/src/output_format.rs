@@ -2,6 +2,7 @@ use air_fs::relativize_path;
 use annotate_snippets::Renderer;
 use clap::ValueEnum;
 use colored::Colorize;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fs;
@@ -395,7 +396,7 @@ impl Emitter for GithubEmitter {
             };
 
             // We want a message like this:
-            // ::warning title=Jarl (any_is_na),file=demos/foo.R,line=4,col=5::demos/foo.R:4:5: any_is_na `any(is.na(...))` etc.
+            // ::warning title=Jarl (any_is_na),file=demos/foo.R,line=4,col=5::demos/foo.R:4:5: any_is_na `any(is.na(x))` etc.
             //
             // The location appears twice:
             // - one between the "::" markers: this is for the annotation to
@@ -809,59 +810,35 @@ impl Emitter for FullEmitter {
             }
         }
 
-        // Group diagnostics by file for efficient file reading
-        let mut diagnostics_by_file: std::collections::HashMap<&std::path::Path, Vec<&Diagnostic>> =
+        // Read each file once, along with the path to display for it.
+        let mut files: std::collections::HashMap<&std::path::Path, (String, String)> =
             std::collections::HashMap::new();
-
+        let mut unreadable: std::collections::HashSet<&std::path::Path> =
+            std::collections::HashSet::new();
         for diagnostic in diagnostics {
-            diagnostics_by_file
-                .entry(diagnostic.filename.as_path())
-                .or_default()
-                .push(diagnostic);
-        }
-
-        // Cache file contents and relativized paths
-        let mut file_cache: std::collections::HashMap<&std::path::Path, String> =
-            std::collections::HashMap::new();
-        let mut path_cache = std::collections::HashMap::new();
-
-        // Pre-load all files into cache
-        for diagnostic in diagnostics {
-            if !file_cache.contains_key(diagnostic.filename.as_path()) {
-                match sources.read(&diagnostic.filename) {
-                    Ok(content) => {
-                        file_cache.insert(diagnostic.filename.as_path(), content);
-                    }
-                    Err(err) => {
-                        writer.flush()?; // Flush before writing to stderr
-                        eprintln!(
-                            "Warning: Could not read source file {}: {}",
-                            diagnostic.filename.display(),
-                            err
-                        );
-                    }
+            let filename = diagnostic.filename.as_path();
+            if files.contains_key(filename) || unreadable.contains(filename) {
+                continue;
+            }
+            match sources.read(filename) {
+                Ok(content) => {
+                    files.insert(filename, (content, relativize_path(filename)));
+                }
+                Err(err) => {
+                    unreadable.insert(filename);
+                    writer.flush()?; // Flush before writing to stderr
+                    eprintln!(
+                        "Warning: Could not read source file {}: {}",
+                        filename.display(),
+                        err
+                    );
                 }
             }
         }
 
-        // Process each file's diagnostics
-        for diagnostic in diagnostics {
-            let (_row, _col) = match diagnostic.location {
-                Some(loc) => (loc.row(), loc.column()),
-                None => {
-                    unreachable!("Row/col locations must have been parsed successfully before.")
-                }
-            };
-
-            // Get the source file from cache
-            let Some(source) = file_cache.get(diagnostic.filename.as_path()) else {
-                continue; // Skip if file couldn't be read
-            };
-
-            // Get or compute relativized path
-            let file_path = path_cache
-                .entry(&diagnostic.filename)
-                .or_insert_with(|| relativize_path(diagnostic.filename.clone()));
+        // Render one diagnostic, or return `None` if its file can't be read.
+        let render = |diagnostic: &Diagnostic| -> Option<String> {
+            let (source, file_path) = files.get(diagnostic.filename.as_path())?;
 
             // Create the main message with clickable rule name. The title is
             // handed to the renderer as pre-styled text, so the bold has to be
@@ -875,8 +852,21 @@ impl Emitter for FullEmitter {
                 diagnostic.message.rule.name().to_string()
             };
 
-            let rendered = render_diagnostic(source, file_path, &title, diagnostic, &renderer);
-            writeln!(writer, "{rendered}\n")?;
+            Some(render_diagnostic(
+                source, file_path, &title, diagnostic, &renderer,
+            ))
+        };
+
+        // Rendering a snippet is slow compared to finding the violation, so we
+        // render in parallel. `collect()` keeps the order of the diagnostics.
+        // We go through the diagnostics in batches so that a large output
+        // doesn't have to fit in memory before we start to print it.
+        const BATCH_SIZE: usize = 4096;
+        for batch in diagnostics.chunks(BATCH_SIZE) {
+            let rendered: Vec<Option<String>> = batch.par_iter().map(|d| render(d)).collect();
+            for text in rendered.iter().flatten() {
+                writeln!(writer, "{text}\n")?;
+            }
         }
 
         writer.flush()?;
