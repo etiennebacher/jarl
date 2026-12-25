@@ -162,15 +162,25 @@ fn strip_roxygen_macros(
     // Work backwards so that removing lines doesn't shift indices we haven't
     // processed yet. Track macro nesting depth to match closing braces.
     let mut to_remove: Vec<usize> = Vec::new();
-    let mut open_stack: Vec<usize> = Vec::new();
+    // Each entry is the index of the opening macro line and the number of
+    // braces opened by R code inside it that are still unclosed.
+    let mut open_stack: Vec<(usize, usize)> = Vec::new();
 
     for (i, line) in code_lines.iter().enumerate() {
         let trimmed = line.trim();
         if is_roxygen_macro(trimmed) {
-            open_stack.push(i);
-        } else if trimmed == "}" && !open_stack.is_empty() {
-            to_remove.push(open_stack.pop().unwrap());
-            to_remove.push(i);
+            open_stack.push((i, 0));
+        } else if let Some(top) = open_stack.last_mut() {
+            if trimmed == "}" && top.1 == 0 {
+                to_remove.push(top.0);
+                to_remove.push(i);
+                open_stack.pop();
+            } else {
+                // Braces of the R code itself (e.g. a function body) must not
+                // be mistaken for the closing brace of the macro.
+                let (opened, closed) = count_r_braces(trimmed);
+                top.1 = (top.1 + opened).saturating_sub(closed);
+            }
         }
     }
 
@@ -182,6 +192,33 @@ fn strip_roxygen_macros(
         line_start_offsets.remove(idx);
         line_prefix_lengths.remove(idx);
     }
+}
+
+/// Count the opening and closing braces of a line of R code, ignoring braces
+/// in string literals and comments.
+fn count_r_braces(line: &str) -> (usize, usize) {
+    let (mut opened, mut closed) = (0, 0);
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(q) => {
+                if c == '\\' {
+                    chars.next();
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '"' | '\'' | '`' => quote = Some(c),
+                '#' => break,
+                '{' => opened += 1,
+                '}' => closed += 1,
+                _ => {}
+            },
+        }
+    }
+    (opened, closed)
 }
 
 /// Check if a trimmed line is a roxygen macro like `\dontrun{`, `\donttest{`,
@@ -506,5 +543,25 @@ foo <- function(x) x
         let chunks = parse_and_extract(source);
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].code, "x <- 1");
+    }
+
+    #[test]
+    fn test_macro_with_function_body_braces() {
+        let source = "\
+#' @examples
+#' \\donttest{
+#' f <- function() {
+#'   return(1)
+#' }
+#' x <- f()
+#' }
+foo <- function(x) x
+";
+        let chunks = parse_and_extract(source);
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(
+            chunks[0].code,
+            "f <- function() {\n  return(1)\n}\nx <- f()"
+        );
     }
 }
