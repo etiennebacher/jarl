@@ -6,11 +6,8 @@ use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
 use super::index_value::{IndexStatus, classify};
-use super::reference_status::{reference_status, which_status};
-use super::syntax::{
-    Reference, call_name_and_package, has_single_reference_argument, reference, unparenthesized,
-};
-use super::variable_positions::VariablePositions;
+use super::reference_status::Target;
+use super::syntax::{call_name_and_package, only_argument, reference, unparenthesized};
 
 /// <!-- docs: start -->
 /// Version added: unreleased
@@ -126,33 +123,19 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
             continue;
         }
 
-        let status = match reference(&operand) {
-            Some(reference) => {
-                let is_group_size = position == 0 && index_count <= 2 && reference.text == ".N";
-                let variables = VariablePositions::for_node(ast.syntax());
-                let status = reference_status(&unary, reference, &variables, |value| {
-                    measured_object(ast, value, position, index_count)
-                })?;
-                match status {
-                    IndexStatus::Safe => continue,
-                    // Exempt `.N` only after checking for an explicit zero assignment.
-                    IndexStatus::Unknown if is_group_size => continue,
-                    status => status,
-                }
-            }
-            None => match classify(&operand)?.status() {
-                IndexStatus::Safe => continue,
-                IndexStatus::Unknown => {
-                    let variables = VariablePositions::for_node(ast.syntax());
-                    match which_status(&unary, &operand, &variables)? {
-                        IndexStatus::Safe => continue,
-                        status => status,
-                    }
-                }
-                status => status,
-            },
+        // Exempt `.N` only after checking for an explicit zero assignment.
+        let is_group_size = position == 0
+            && index_count <= 2
+            && reference(&operand).is_some_and(|reference| reference.text == ".N");
+        let status = match Target::new(&unary, &operand)? {
+            Some(target) => target.status(&unary, |value| {
+                measured_object(ast, value, position, index_count)
+            })?,
+            None => classify(&operand)?.status(),
         };
         let (message, suggestion) = match status {
+            IndexStatus::Safe => continue,
+            IndexStatus::Unknown if is_group_size => continue,
             IndexStatus::Zero => (
                 "This index is zero, so negating it drops every element instead of none.",
                 "Use a logical index, or handle a zero index explicitly.",
@@ -206,7 +189,7 @@ fn measured_object(
     expression: &AnyRExpression,
     position: usize,
     index_count: usize,
-) -> anyhow::Result<Option<Reference>> {
+) -> anyhow::Result<Option<AnyRExpression>> {
     let AnyRExpression::RCall(call) = expression else {
         return Ok(None);
     };
@@ -221,8 +204,12 @@ fn measured_object(
     {
         return Ok(None);
     }
-    let Some(object) = reference(&subset.function()?) else {
+    let object = subset.function()?;
+    let (Some(subsetted), Some(measured)) = (
+        reference(&object),
+        only_argument(call)?.and_then(|argument| reference(&argument)),
+    ) else {
         return Ok(None);
     };
-    Ok(has_single_reference_argument(call, &object.text)?.then_some(object))
+    Ok((subsetted.text == measured.text).then_some(object))
 }

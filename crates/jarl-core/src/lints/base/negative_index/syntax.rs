@@ -43,14 +43,6 @@ pub(super) fn reference(expression: &AnyRExpression) -> Option<Reference> {
     }
 }
 
-/// Match one argument with the given reference, including named arguments
-/// such as `length(x = idx)`.
-pub(super) fn has_single_reference_argument(call: &RCall, text: &str) -> anyhow::Result<bool> {
-    Ok(only_argument(call)?
-        .and_then(|argument| reference(&argument))
-        .is_some_and(|reference| reference.text == text))
-}
-
 /// Return the value of the only argument of `call`. Return `None` if `call`
 /// has no argument or several.
 pub(super) fn only_argument(call: &RCall) -> anyhow::Result<Option<AnyRExpression>> {
@@ -74,18 +66,6 @@ pub(super) fn call_name_and_package(
             .map(|(name, package)| (name, Some(package))),
         _ => None,
     })
-}
-
-/// Accept an unqualified call or one explicitly qualified with the given package.
-pub(super) fn is_call_to(call: &RCall, name: &str, package: &str) -> anyhow::Result<bool> {
-    Ok(
-        call_name_and_package(call)?.is_some_and(|(actual_name, actual_package)| {
-            actual_name == name
-                && actual_package
-                    .as_deref()
-                    .is_none_or(|actual| actual == package)
-        }),
-    )
 }
 
 /// Require an unconditional exit from this branch. Inspect only statements

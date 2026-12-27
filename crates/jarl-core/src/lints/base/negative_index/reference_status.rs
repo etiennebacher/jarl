@@ -7,94 +7,10 @@ use oak_core::syntax_ext::RIdentifierExt;
 
 use super::index_value::{IndexStatus, classify, constant_value, is_positive_index_sequence};
 use super::syntax::{
-    Reference, always_exits, call_name_and_package, is_call_to, only_argument, reference,
-    unparenthesized,
+    always_exits, call_name_and_package, only_argument, reference, unparenthesized,
 };
-use super::variable_positions::{VariablePositions, written_name};
-use crate::utils::{Formals, get_arg, get_arg_by_name};
-
-/// `measured_object` returns the subsetted object when the given expression
-/// is its length or dimension.
-pub(super) fn reference_status(
-    unary: &RUnaryExpression,
-    reference: Reference,
-    variables: &VariablePositions,
-    measured_object: impl Fn(&AnyRExpression) -> anyhow::Result<Option<Reference>>,
-) -> anyhow::Result<IndexStatus> {
-    let target = Target::new(unary, reference, variables);
-
-    let scopes = target.scopes(unary)?;
-
-    // A length check accepts zero values. Check the assignment first so
-    // `idx <- c(0, 0); if (length(idx)) x[-idx]` still warns.
-    let mut is_stored_extent = false;
-    if let Some(value) = target.assigned_value(&scopes)? {
-        match classify(&value)?.status() {
-            IndexStatus::Unknown => {}
-            status => return Ok(status),
-        }
-        if let Some(object) = measured_object(&unparenthesized(value.clone())?)? {
-            is_stored_extent = is_unchanged_since(&value, unary, object, variables)?;
-        }
-    }
-    // A condition can still prove that the extent is zero, as in
-    // `n <- length(x); if (n == 0) x[-n]`.
-    Ok(match target.guarded_index(&scopes)? {
-        IndexStatus::Unknown if is_stored_extent => IndexStatus::Safe,
-        status => status,
-    })
-}
-
-/// Return what the guards say about a negated `which()` call, as in
-/// `if (any(bad)) x[-which(bad)]`. Return `Unknown` for any other call.
-pub(super) fn which_status(
-    unary: &RUnaryExpression,
-    operand: &AnyRExpression,
-    variables: &VariablePositions,
-) -> anyhow::Result<IndexStatus> {
-    let Some(condition) = which_condition(operand)? else {
-        return Ok(IndexStatus::Unknown);
-    };
-    let target = Target {
-        name: code_text(&condition)?,
-        is_which: true,
-        roots: condition
-            .syntax()
-            .descendants()
-            .filter_map(RIdentifier::cast)
-            .map(|identifier| identifier.name_text())
-            .collect(),
-        position: unary.range().start(),
-        variables,
-    };
-    target.guarded_index(&target.scopes(unary)?)
-}
-
-/// Check that `object` is the same at `value`, where it is measured, and at
-/// `unary`, where it is subsetted. It isn't in these cases:
-/// - it is modified in between: `n <- length(x); x <- f(); x[-n]`;
-/// - the use is in a function with its own object of that name:
-///   `n <- length(x); lapply(l, function(x) x[-n])`.
-fn is_unchanged_since(
-    value: &AnyRExpression,
-    unary: &RUnaryExpression,
-    object: Reference,
-    variables: &VariablePositions,
-) -> anyhow::Result<bool> {
-    let object = Target::new(unary, object, variables);
-    let measured_at = value.range().start();
-    for scope in object.scopes(unary)?.ancestors {
-        if let Some(write) = scope.last_write
-            && write.range().start() > measured_at
-        {
-            return Ok(false);
-        }
-        if scope.node.text_trimmed_range().contains(measured_at) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
+use super::writes::written_name;
+use crate::utils::{Formals, StatementsExt, get_arg, get_arg_by_name, is_function_from};
 
 /// The ancestors of a use within its function, and the function where the
 /// walk stopped with the end of the range where later writes matter.
@@ -115,7 +31,7 @@ struct Scope {
 /// A negated reference and the position where it is used. The comments below
 /// call it the variable, even when it is a field such as `obj$idx` or a call
 /// such as `which(bad)`.
-struct Target<'a> {
+pub(super) struct Target {
     /// The reference, such as `idx` or `obj$idx`. For a `which()` call, the
     /// code of its argument.
     name: String,
@@ -124,22 +40,84 @@ struct Target<'a> {
     /// The variables whose writes can change the reference, such as `obj`.
     roots: Vec<String>,
     position: TextSize,
-    variables: &'a VariablePositions,
 }
 
-impl<'a> Target<'a> {
-    fn new(
+impl Target {
+    /// Return `None` if `operand` isn't a variable, a field, or `which()`.
+    pub(super) fn new(
         unary: &RUnaryExpression,
-        reference: Reference,
-        variables: &'a VariablePositions,
-    ) -> Self {
-        Self {
-            name: reference.text,
-            is_which: false,
-            roots: vec![reference.root],
-            position: unary.range().start(),
-            variables,
+        operand: &AnyRExpression,
+    ) -> anyhow::Result<Option<Self>> {
+        let (name, is_which, roots) = if let Some(reference) = reference(operand) {
+            (reference.text, false, vec![reference.root])
+        } else if let Some(condition) = which_condition(operand)? {
+            let roots = condition
+                .syntax()
+                .descendants()
+                .filter_map(RIdentifier::cast)
+                .map(|identifier| identifier.name_text())
+                .collect();
+            (code_text(&condition)?, true, roots)
+        } else {
+            return Ok(None);
+        };
+        let position = unary.range().start();
+        Ok(Some(Self { name, is_which, roots, position }))
+    }
+
+    /// `measured_object` returns the subsetted object when the given
+    /// expression is its length or dimension.
+    pub(super) fn status(
+        &self,
+        unary: &RUnaryExpression,
+        measured_object: impl Fn(&AnyRExpression) -> anyhow::Result<Option<AnyRExpression>>,
+    ) -> anyhow::Result<IndexStatus> {
+        let scopes = self.scopes(unary)?;
+
+        // A length check accepts zero values. Check the assignment first so
+        // `idx <- c(0, 0); if (length(idx)) x[-idx]` still warns.
+        let mut is_stored_extent = false;
+        if let Some(value) = self.assigned_value(&scopes)? {
+            match classify(&value)?.status() {
+                IndexStatus::Unknown => {}
+                status => return Ok(status),
+            }
+            if let Some(object) = measured_object(&unparenthesized(value.clone())?)?
+                && let Some(object) = Self::new(unary, &object)?
+            {
+                is_stored_extent = object.is_unchanged_since(&value, unary)?;
+            }
         }
+        // A condition can still prove that the extent is zero, as in
+        // `n <- length(x); if (n == 0) x[-n]`.
+        Ok(match self.guarded_index(&scopes)? {
+            IndexStatus::Unknown if is_stored_extent => IndexStatus::Safe,
+            status => status,
+        })
+    }
+
+    /// Check that the variable is the same at `value`, where it is measured,
+    /// and at `unary`, where it is subsetted. It isn't in these cases:
+    /// - it is modified in between: `n <- length(x); x <- f(); x[-n]`;
+    /// - the use is in a function with its own object of that name:
+    ///   `n <- length(x); lapply(l, function(x) x[-n])`.
+    fn is_unchanged_since(
+        &self,
+        value: &AnyRExpression,
+        unary: &RUnaryExpression,
+    ) -> anyhow::Result<bool> {
+        let measured_at = value.range().start();
+        for scope in self.scopes(unary)?.ancestors {
+            if let Some(write) = scope.last_write
+                && write.range().start() > measured_at
+            {
+                return Ok(false);
+            }
+            if scope.node.text_trimmed_range().contains(measured_at) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Walk outward from the use, pairing each ancestor with the end of the
@@ -171,7 +149,11 @@ impl<'a> Target<'a> {
             )
             .then(|| ancestor.text_trimmed_range().end());
             let last_write = match RStatementList::cast_ref(&ancestor) {
-                Some(statements) => self.last_writing_statement(&statements, end)?,
+                Some(statements) => statements
+                    .expressions()
+                    .into_iter()
+                    .rev()
+                    .find(|statement| self.has_write(statement.syntax(), end)),
                 None => None,
             };
             scopes
@@ -195,7 +177,7 @@ impl<'a> Target<'a> {
                 return Ok(None);
             }
         }
-        if self.writes_in(&function.body()?)? {
+        if self.writes_in(&function.body()?) {
             return Ok(None);
         }
         Ok(argument_call(function))
@@ -238,7 +220,7 @@ impl<'a> Target<'a> {
         let body = function.body()?;
         Ok(unparenthesized(applied)?.syntax() == function.syntax()
             && is_positive_index_sequence(data)?
-            && !self.has_write(body.syntax(), end)?)
+            && !self.has_write(body.syntax(), end))
     }
 
     /// Return the value of the last write before the use if it is a direct
@@ -322,7 +304,7 @@ impl<'a> Target<'a> {
         let body = statement.body()?;
         Ok(body.range().contains(self.position)
             && is_positive_index_sequence(statement.sequence()?)?
-            && !self.has_write(body.syntax(), end)?)
+            && !self.has_write(body.syntax(), end))
     }
 
     /// Evidence from a condition applies only while the checked value is
@@ -336,8 +318,8 @@ impl<'a> Target<'a> {
     ) -> anyhow::Result<IndexStatus> {
         let status = self.condition_status(condition.clone(), truth, false)?;
         if status == IndexStatus::Unknown
-            || self.writes_in(&condition)?
-            || self.has_write(branch.syntax(), end)?
+            || self.writes_in(&condition)
+            || self.has_write(branch.syntax(), end)
         {
             return Ok(IndexStatus::Unknown);
         }
@@ -345,65 +327,31 @@ impl<'a> Target<'a> {
     }
 
     /// Look backward for a guard, stopping at a write that would invalidate
-    /// it. When the use is in a loop, `end` also includes writes that affect
-    /// later iterations. A check after the use can't protect it.
+    /// it. The writing statement itself can still be a guard: writes on its
+    /// exiting path don't matter. A check after the use can't protect it.
     fn has_preceding_guard(
         &self,
         statements: &RStatementList,
         scope: &Scope,
     ) -> anyhow::Result<bool> {
-        // A guard counts only if no later statement writes the variable. The
-        // writing statement itself can still be a guard: writes on its exiting
-        // path don't matter.
-        let range = statements.syntax().text_trimmed_range();
-        let lower = match &scope.last_write {
-            Some(statement) => statement.range().start(),
-            None => range.start(),
-        };
-        let mut upper = range.end().min(scope.end);
-        while let Some(candidate) = self.variables.last_guard(&self.roots, lower, upper) {
-            let Some(statement) = statement_at(statements, candidate) else {
-                upper = candidate;
-                continue;
-            };
-            if statement.range().end() <= self.position {
-                let guarded = match unparenthesized(statement.clone())? {
-                    AnyRExpression::RIfStatement(statement) => {
-                        self.is_early_exit_guard(&statement)?
-                    }
-                    AnyRExpression::RCall(call) => self.is_stopifnot_guard(&call)?,
-                    _ => false,
-                };
-                if guarded {
-                    return Ok(true);
-                }
+        let last_write = scope.last_write.as_ref().map(|write| write.range().start());
+        for statement in statements.expressions().into_iter().rev() {
+            if last_write.is_some_and(|write| statement.range().start() < write) {
+                break;
             }
-            upper = statement.range().start();
+            if statement.range().end() > self.position {
+                continue;
+            }
+            let guarded = match unparenthesized(statement)? {
+                AnyRExpression::RIfStatement(statement) => self.is_early_exit_guard(&statement)?,
+                AnyRExpression::RCall(call) => self.is_stopifnot_guard(&call)?,
+                _ => false,
+            };
+            if guarded {
+                return Ok(true);
+            }
         }
         Ok(false)
-    }
-
-    /// Find the last statement in `statements` that writes the variable
-    /// before `end`. Use the index to jump between candidate statements
-    /// instead of checking every statement.
-    fn last_writing_statement(
-        &self,
-        statements: &RStatementList,
-        end: TextSize,
-    ) -> anyhow::Result<Option<AnyRExpression>> {
-        let range = statements.syntax().text_trimmed_range();
-        let mut upper = range.end().min(end);
-        while let Some(candidate) = self.variables.last_write(&self.roots, range.start(), upper) {
-            let Some(statement) = statement_at(statements, candidate) else {
-                upper = candidate;
-                continue;
-            };
-            if self.has_write(statement.syntax(), end)? {
-                return Ok(Some(statement));
-            }
-            upper = statement.range().start();
-        }
-        Ok(None)
     }
 
     /// An early exit protects later uses when each branch meets one of these
@@ -415,7 +363,7 @@ impl<'a> Target<'a> {
     ///   `if (a) stop("a") else if (!length(idx)) stop("empty")`.
     fn is_early_exit_guard(&self, statement: &RIfStatement) -> anyhow::Result<bool> {
         let condition = statement.condition()?;
-        if self.writes_in(&condition)? {
+        if self.writes_in(&condition) {
             return Ok(false);
         }
         let is_nonempty = |truth| -> anyhow::Result<bool> {
@@ -424,7 +372,7 @@ impl<'a> Target<'a> {
 
         let consequence = statement.consequence()?;
         if !always_exits(consequence.clone())?
-            && (!is_nonempty(true)? || self.writes_in(&consequence)?)
+            && (!is_nonempty(true)? || self.writes_in(&consequence))
         {
             return Ok(false);
         }
@@ -438,7 +386,7 @@ impl<'a> Target<'a> {
         if is_nonempty(false)? {
             // The branch can invalidate the check, as in
             // `if (!length(idx)) stop("empty") else idx <- f()`.
-            return Ok(!self.writes_in(&alternative)?);
+            return Ok(!self.writes_in(&alternative));
         }
         match alternative {
             AnyRExpression::RIfStatement(nested) => self.is_early_exit_guard(&nested),
@@ -451,7 +399,7 @@ impl<'a> Target<'a> {
     /// whereas `stopifnot(length(idx) > 0)` and `stopifnot(any(idx > 0))`
     /// reject them.
     fn is_stopifnot_guard(&self, call: &RCall) -> anyhow::Result<bool> {
-        if !is_call_to(call, "stopifnot", "base")? || self.writes_in(call)? {
+        if !is_function_from(call, "stopifnot", "base")? || self.writes_in(call) {
             return Ok(false);
         }
         let arguments = call.arguments()?.items();
@@ -617,7 +565,7 @@ impl<'a> Target<'a> {
     /// argument: another argument could make it true while the variable is
     /// empty.
     fn is_any_guard(&self, call: &RCall) -> anyhow::Result<bool> {
-        if !is_call_to(call, "any", "base")? {
+        if !is_function_from(call, "any", "base")? {
             return Ok(false);
         }
         Ok(match any_condition(call)? {
@@ -637,13 +585,13 @@ impl<'a> Target<'a> {
     }
 
     /// Check whether `node` writes the variable anywhere inside it.
-    fn writes_in<N: AstNode<Language = RLanguage>>(&self, node: &N) -> anyhow::Result<bool> {
+    fn writes_in<N: AstNode<Language = RLanguage>>(&self, node: &N) -> bool {
         self.has_write(node.syntax(), node.range().end())
     }
 
     /// Recognize the length of the variable, including `base::length(x = idx)`.
     fn is_length(&self, call: &RCall) -> anyhow::Result<bool> {
-        Ok(is_call_to(call, "length", "base")? && self.is_only_argument(call)?)
+        Ok(is_function_from(call, "length", "base")? && self.is_only_argument(call)?)
     }
 
     fn is_only_argument(&self, call: &RCall) -> anyhow::Result<bool> {
@@ -656,7 +604,7 @@ impl<'a> Target<'a> {
     /// Recognize `any(bad)` when the variable is `which(bad)`. `na.rm` doesn't
     /// matter, because `which()` also ignores missing values.
     fn is_any_of_which(&self, call: &RCall) -> anyhow::Result<bool> {
-        if !self.is_which || !is_call_to(call, "any", "base")? {
+        if !self.is_which || !is_function_from(call, "any", "base")? {
             return Ok(false);
         }
         Ok(match any_condition(call)? {
@@ -670,14 +618,7 @@ impl<'a> Target<'a> {
     /// scan stops inside `else`, the matching `then` branch can't run on that
     /// path. A scan through the end of a loop still considers both branches,
     /// because either can run on an earlier iteration.
-    fn has_write(&self, node: &RSyntaxNode, end: TextSize) -> anyhow::Result<bool> {
-        // Skip the walk when no write of the variable can start in this range.
-        if !self
-            .variables
-            .may_write(&self.roots, node.text_trimmed_range(), end)
-        {
-            return Ok(false);
-        }
+    fn has_write(&self, node: &RSyntaxNode, end: TextSize) -> bool {
         let mut walk = node.preorder();
         let mut consequence_to_skip = None;
         while let Some(event) = walk.next() {
@@ -713,9 +654,9 @@ impl<'a> Target<'a> {
             if !RForStatement::can_cast(node.kind()) && node.text_trimmed_range().end() > end {
                 continue;
             }
-            return Ok(true);
+            return true;
         }
-        Ok(false)
+        false
     }
 }
 
@@ -737,7 +678,9 @@ fn any_condition(call: &RCall) -> anyhow::Result<Option<AnyRExpression>> {
 /// `which(bad)`.
 fn which_condition(expression: &AnyRExpression) -> anyhow::Result<Option<AnyRExpression>> {
     match unparenthesized(expression.clone())? {
-        AnyRExpression::RCall(call) if is_call_to(&call, "which", "base")? => only_argument(&call),
+        AnyRExpression::RCall(call) if is_function_from(&call, "which", "base")? => {
+            only_argument(&call)
+        }
         _ => Ok(None),
     }
 }
@@ -803,17 +746,4 @@ fn argument_call(function: &RFunctionDefinition) -> Option<RCall> {
         .filter(|node| RArgument::can_cast(node.kind()))?
         .ancestors()
         .find_map(RCall::cast)
-}
-
-/// Find the statement of `statements` that contains `position`.
-fn statement_at(statements: &RStatementList, position: TextSize) -> Option<AnyRExpression> {
-    let token = statements
-        .syntax()
-        .token_at_offset(position)
-        .right_biased()?;
-    let item = token
-        .parent()?
-        .ancestors()
-        .find(|node| node.parent().as_ref() == Some(statements.syntax()))?;
-    RExpressionStatement::cast(item)?.expression().ok()
 }
