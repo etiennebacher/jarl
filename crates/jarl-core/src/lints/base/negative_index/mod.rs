@@ -151,6 +151,139 @@ mod tests {
     }
 
     #[test]
+    fn test_no_lint_negative_index_checked_value() {
+        for code in [
+            // A condition fails if the index is empty, and is false if it is zero.
+            "if (idx) x[-idx]",
+            "if (!idx) NULL else x[-idx]",
+            "if (idx && verbose) x[-idx]",
+            "if (obj$idx) x[-obj$idx]",
+            "while (idx) { x[-idx]; idx <- f() }",
+            "idx && all(x[-idx] > 0)",
+            "function(x, idx) { if (!idx) return(x); x[-idx] }",
+            "if (any(idx)) x[-idx]",
+            // The condition can assign the index that it checks.
+            "if (idx <- match('a', y, 0L)) x[-idx]",
+            "if (idx <- match('a', y, 0L)) x <- x[-idx]",
+            "while (idx <- anyDuplicated(x)) x <- x[-idx]",
+            "if (length(idx <- which(a))) x[-idx]",
+            "if (length(which(a) -> idx) > 0) x[-idx]",
+            "if ((idx <- f()) > 0) x[-idx]",
+            "if (any(idx <- grep('a', x))) x[-idx]",
+            "if ((idx <- f()) && !is.character(x)) x[-idx]",
+            "if (length(idx <- f()) && length(y) != length(z)) x[-idx]",
+            "length(idx <- which(a)) && all(x[-idx] > 0)",
+            "function(x) { if (!length(idx <- which(x))) return(x); x[-idx] }",
+            "stopifnot(length(idx <- which(a)) > 0); x[-idx]",
+            // The check comes after the write.
+            "if (is.numeric(idx <- f()) && length(idx) > 0) x[-idx]",
+        ] {
+            expect_no_lint(code, "negative_index", None);
+        }
+    }
+
+    #[test]
+    fn test_lint_negative_index_checked_value() {
+        // The false branch runs only when the index is zero.
+        assert_snapshot!(snapshot_lint("if (idx) NULL else x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:22
+          |
+        1 | if (idx) NULL else x[-idx]
+          |                      ---- This index is zero, so negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or handle a zero index explicitly.
+        Found 1 error.
+        ");
+        // `stopifnot()` accepts an empty vector.
+        assert_snapshot!(snapshot_lint("stopifnot(idx); x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:19
+          |
+        1 | stopifnot(idx); x[-idx]
+          |                   ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The other operand can make the condition true.
+        assert_snapshot!(snapshot_lint("if (idx || verbose) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:23
+          |
+        1 | if (idx || verbose) x[-idx]
+          |                       ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // `!is.null()` accepts an empty vector.
+        assert_snapshot!(snapshot_lint("if (!is.null(idx <- f())) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:29
+          |
+        1 | if (!is.null(idx <- f())) x[-idx]
+          |                             ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The check reads the value before the write.
+        assert_snapshot!(snapshot_lint("if (length(idx) && is.list(idx <- f())) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:43
+          |
+        1 | if (length(idx) && is.list(idx <- f())) x[-idx]
+          |                                           ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (length(idx <- f()) && is.list(idx <- g())) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:50
+          |
+        1 | if (length(idx <- f()) && is.list(idx <- g())) x[-idx]
+          |                                                  ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The condition assigns another variable or only part of the index.
+        assert_snapshot!(snapshot_lint("if (length(other <- f())) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:29
+          |
+        1 | if (length(other <- f())) x[-idx]
+          |                             ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("if (length(idx[1] <- f())) x[-idx]"), @"
+        warning: negative_index
+         --> <test>:1:30
+          |
+        1 | if (length(idx[1] <- f())) x[-idx]
+          |                              ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        // The branch changes the index.
+        assert_snapshot!(snapshot_lint("if (idx <- f()) { idx <- g(); x[-idx] }"), @"
+        warning: negative_index
+         --> <test>:1:33
+          |
+        1 | if (idx <- f()) { idx <- g(); x[-idx] }
+          |                                 ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
     fn test_no_lint_negative_index_numeric_assignment() {
         for code in [
             // Direct assignments accept numeric syntax without evaluating expressions.

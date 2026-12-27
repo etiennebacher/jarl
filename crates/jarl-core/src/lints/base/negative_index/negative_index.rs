@@ -74,7 +74,9 @@ use super::syntax::{call_name_and_package, only_argument, reference, unparenthes
 ///   as in `sapply(seq_along(x), function(i) x[-i])`.
 /// - Variables and fields, such as `idx` or `obj$idx`, checked against being
 ///   empty and not modified since:
-///   - in an `if` or `while` condition, as in `if (length(idx) > 0) x[-idx]`;
+///   - in an `if` or `while` condition, as in `if (length(idx) > 0) x[-idx]` or
+///     `if (idx) x[-idx]`. The condition can also assign the index, as in
+///     `if (length(idx <- which(x == 99))) x[-idx]`;
 ///   - on the left of `&&` or `||`, as in `length(idx) > 0 && any(x[-idx])`;
 ///   - before an early exit, as in `if (!length(idx)) return(x)`. Exits
 ///     include `return()`, `stop()`, `break`, `next`, `rlang::abort()`,

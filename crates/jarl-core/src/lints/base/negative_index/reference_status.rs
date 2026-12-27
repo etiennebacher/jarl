@@ -9,7 +9,7 @@ use super::index_value::{IndexStatus, classify, constant_value, is_positive_inde
 use super::syntax::{
     always_exits, call_name_and_package, only_argument, reference, unparenthesized,
 };
-use super::writes::written_name;
+use super::writes::{local_assignment, written_name};
 use crate::utils::{Formals, StatementsExt, get_arg, get_arg_by_name, is_function_from};
 
 /// The ancestors of a use within its function, and the function where the
@@ -31,6 +31,7 @@ struct Scope {
 /// A negated reference and the position where it is used. The comments below
 /// call it the variable, even when it is a field such as `obj$idx` or a call
 /// such as `which(bad)`.
+#[derive(Clone)]
 pub(super) struct Target {
     /// The reference, such as `idx` or `obj$idx`. For a `which()` call, the
     /// code of its argument.
@@ -40,6 +41,9 @@ pub(super) struct Target {
     /// The variables whose writes can change the reference, such as `obj`.
     roots: Vec<String>,
     position: TextSize,
+    /// A mention of the variable before this position reads an outdated value,
+    /// so checking it proves nothing.
+    last_write: TextSize,
 }
 
 impl Target {
@@ -62,7 +66,13 @@ impl Target {
             return Ok(None);
         };
         let position = unary.range().start();
-        Ok(Some(Self { name, is_which, roots, position }))
+        Ok(Some(Self {
+            name,
+            is_which,
+            roots,
+            position,
+            last_write: TextSize::default(),
+        }))
     }
 
     /// `measured_object` returns the subsetted object when the given
@@ -235,16 +245,11 @@ impl Target {
         else {
             return Ok(None);
         };
-        let AnyRExpression::RBinaryExpression(binary) = unparenthesized(statement.clone())? else {
-            return Ok(None);
-        };
-        if binary.range().end() > self.position {
+        if statement.range().end() > self.position {
             return Ok(None);
         }
-        let (target, value) = match binary.operator()?.kind() {
-            RSyntaxKind::ASSIGN | RSyntaxKind::EQUAL => (binary.left()?, binary.right()?),
-            RSyntaxKind::ASSIGN_RIGHT => (binary.right()?, binary.left()?),
-            _ => return Ok(None),
+        let Some((target, value)) = local_assignment(statement)? else {
+            return Ok(None);
         };
         Ok(self.is_target(&target)?.then_some(value))
     }
@@ -308,7 +313,8 @@ impl Target {
     }
 
     /// Evidence from a condition applies only while the checked value is
-    /// unchanged.
+    /// unchanged. The condition can assign the value that it checks, as in
+    /// `if (length(idx <- f())) x[-idx]`.
     fn branch_status(
         &self,
         condition: AnyRExpression,
@@ -316,11 +322,10 @@ impl Target {
         truth: bool,
         end: TextSize,
     ) -> anyhow::Result<IndexStatus> {
-        let status = self.condition_status(condition.clone(), truth, false)?;
-        if status == IndexStatus::Unknown
-            || self.writes_in(&condition)
-            || self.has_write(branch.syntax(), end)
-        {
+        let status = self
+            .after_writes_in(&condition)
+            .condition_status(condition, truth, false)?;
+        if status == IndexStatus::Unknown || self.has_write(branch.syntax(), end) {
             return Ok(IndexStatus::Unknown);
         }
         Ok(status)
@@ -363,11 +368,9 @@ impl Target {
     ///   `if (a) stop("a") else if (!length(idx)) stop("empty")`.
     fn is_early_exit_guard(&self, statement: &RIfStatement) -> anyhow::Result<bool> {
         let condition = statement.condition()?;
-        if self.writes_in(&condition) {
-            return Ok(false);
-        }
+        let checked = self.after_writes_in(&condition);
         let is_nonempty = |truth| -> anyhow::Result<bool> {
-            Ok(self.condition_status(condition.clone(), truth, false)? == IndexStatus::Safe)
+            Ok(checked.condition_status(condition.clone(), truth, false)? == IndexStatus::Safe)
         };
 
         let consequence = statement.consequence()?;
@@ -399,9 +402,10 @@ impl Target {
     /// whereas `stopifnot(length(idx) > 0)` and `stopifnot(any(idx > 0))`
     /// reject them.
     fn is_stopifnot_guard(&self, call: &RCall) -> anyhow::Result<bool> {
-        if !is_function_from(call, "stopifnot", "base")? || self.writes_in(call) {
+        if !is_function_from(call, "stopifnot", "base")? {
             return Ok(false);
         }
+        let checked = self.after_writes_in(call);
         let arguments = call.arguments()?.items();
         // These control how assertions are evaluated; they aren't ordinary
         // assertions. Don't infer facts for these call forms.
@@ -416,7 +420,7 @@ impl Target {
             let Some(condition) = argument?.value() else {
                 return Ok(false);
             };
-            guarded |= self.condition_status(condition, true, true)? == IndexStatus::Safe;
+            guarded |= checked.condition_status(condition, true, true)? == IndexStatus::Safe;
         }
         Ok(guarded)
     }
@@ -430,7 +434,17 @@ impl Target {
         truth: bool,
         allow_empty: bool,
     ) -> anyhow::Result<IndexStatus> {
-        match unparenthesized(condition)? {
+        let condition = unparenthesized(condition)?;
+        // `if (idx)` needs one value and takes the false branch only for zero
+        // or `FALSE`.
+        if !allow_empty && self.is_target(&condition)? {
+            return Ok(if truth {
+                IndexStatus::Safe
+            } else {
+                IndexStatus::Zero
+            });
+        }
+        match condition {
             // Only a length of zero takes the false branch of `if (length(idx))`.
             AnyRExpression::RCall(call) => Ok(if self.is_length(&call)? {
                 if truth {
@@ -574,14 +588,30 @@ impl Target {
         })
     }
 
+    /// Check whether `expression` gives the current value of the variable. An
+    /// assignment to the variable does too, as in `(idx <- f()) > 0`.
     fn is_target(&self, expression: &AnyRExpression) -> anyhow::Result<bool> {
+        if expression.range().start() < self.last_write {
+            return Ok(false);
+        }
         if self.is_which {
             return Ok(match which_condition(expression)? {
                 Some(condition) => code_text(&condition)? == self.name,
                 None => false,
             });
         }
-        Ok(reference(expression).is_some_and(|reference| reference.text == self.name))
+        let assigned = local_assignment(expression)?.map(|(target, _)| target);
+        Ok(reference(assigned.as_ref().unwrap_or(expression))
+            .is_some_and(|reference| reference.text == self.name))
+    }
+
+    /// Return the variable as it is after `node` runs. Checks inside `node`
+    /// then count only from its last write to the variable.
+    fn after_writes_in<N: AstNode<Language = RLanguage>>(&self, node: &N) -> Self {
+        let last_write = self
+            .last_write_start(node.syntax(), node.range().end())
+            .unwrap_or_default();
+        Self { last_write, ..self.clone() }
     }
 
     /// Check whether `node` writes the variable anywhere inside it.
@@ -604,7 +634,10 @@ impl Target {
     /// Recognize `any(bad)` when the variable is `which(bad)`. `na.rm` doesn't
     /// matter, because `which()` also ignores missing values.
     fn is_any_of_which(&self, call: &RCall) -> anyhow::Result<bool> {
-        if !self.is_which || !is_function_from(call, "any", "base")? {
+        if !self.is_which
+            || call.range().start() < self.last_write
+            || !is_function_from(call, "any", "base")?
+        {
             return Ok(false);
         }
         Ok(match any_condition(call)? {
@@ -613,14 +646,20 @@ impl Target {
         })
     }
 
-    /// Check whether `node` writes the variable before `end`. Writes in nested
+    /// Check whether `node` writes the variable before `end`.
+    fn has_write(&self, node: &RSyntaxNode, end: TextSize) -> bool {
+        self.last_write_start(node, end).is_some()
+    }
+
+    /// Return the start of the last write before `end` in `node`. Writes in nested
     /// function definitions don't run when the function is defined. When the
     /// scan stops inside `else`, the matching `then` branch can't run on that
     /// path. A scan through the end of a loop still considers both branches,
     /// because either can run on an earlier iteration.
-    fn has_write(&self, node: &RSyntaxNode, end: TextSize) -> bool {
+    fn last_write_start(&self, node: &RSyntaxNode, end: TextSize) -> Option<TextSize> {
         let mut walk = node.preorder();
         let mut consequence_to_skip = None;
+        let mut last_write = None;
         while let Some(event) = walk.next() {
             let WalkEvent::Enter(node) = event else {
                 continue;
@@ -654,9 +693,9 @@ impl Target {
             if !RForStatement::can_cast(node.kind()) && node.text_trimmed_range().end() > end {
                 continue;
             }
-            return true;
+            last_write = Some(node.text_trimmed_range().start());
         }
-        false
+        last_write
     }
 }
 

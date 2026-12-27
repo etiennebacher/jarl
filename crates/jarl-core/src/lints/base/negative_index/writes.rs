@@ -43,6 +43,21 @@ pub(super) fn written_name(node: &RSyntaxNode) -> Option<String> {
     modified_name(target).ok().flatten()
 }
 
+/// Return the target and the value of a direct local assignment, such as
+/// `idx <- f()` or `f() -> idx`.
+pub(super) fn local_assignment(
+    expression: &AnyRExpression,
+) -> anyhow::Result<Option<(AnyRExpression, AnyRExpression)>> {
+    let AnyRExpression::RBinaryExpression(binary) = unparenthesized(expression.clone())? else {
+        return Ok(None);
+    };
+    Ok(match binary.operator()?.kind() {
+        RSyntaxKind::ASSIGN | RSyntaxKind::EQUAL => Some((binary.left()?, binary.right()?)),
+        RSyntaxKind::ASSIGN_RIGHT => Some((binary.right()?, binary.left()?)),
+        _ => None,
+    })
+}
+
 /// Replacing part of an object, or calling a replacement function on it, can
 /// also change its length. Follow the modified object rather than its indices.
 fn modified_name(expression: AnyRExpression) -> anyhow::Result<Option<String>> {
