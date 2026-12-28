@@ -570,7 +570,7 @@ declare_rules! {
     NegativeIndex => {
         name: "negative_index",
         categories: [Susp],
-        default: Enabled,
+        default: Disabled,
         fix: None,
         min_r_version: None,
     },
