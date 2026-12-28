@@ -16,7 +16,8 @@ mod tests {
     #[test]
     fn test_no_lint_negative_index() {
         for code in [
-            // Literals include nested parentheses and literal-only c() calls.
+            // Literals can have nested parentheses. A `c()` call needs only one
+            // positive value.
             "x[((-((1))))]",
             "x[-2L]",
             "x[-1i]",
@@ -112,7 +113,8 @@ mod tests {
     #[test]
     fn test_no_lint_negative_index_conditions() {
         for code in [
-            // Length checks, scalar comparisons, and the selected branch establish nonemptiness.
+            // Length checks, comparisons with a number, and the selected branch
+            // prove that the index is nonempty.
             "if (length(idx) > 0) x[-idx]",
             "if (base::length(x = idx) >= 1L) x[-idx]",
             "if (0 < length(idx)) x[-idx]",
@@ -127,7 +129,8 @@ mod tests {
             "if (length(idx) > -1) NULL else x[-idx]",
             "if (length(idx) > +(0)) x[-idx]",
             "if (length(idx) > -(0)) x[-idx]",
-            // One conjunct suffices, but both alternatives must exclude an empty index.
+            // When both sides must hold, one check is enough. When either side
+            // can hold, both must exclude an empty index.
             "if (length(idx) > 0 && verbose) x[-idx]",
             "if (verbose && length(idx) > 0) x[-idx]",
             "if (length(idx) == 0 || verbose) NULL else x[-idx]",
@@ -318,7 +321,8 @@ mod tests {
     #[test]
     fn test_no_lint_negative_index_numeric_assignment() {
         for code in [
-            // Direct assignments accept numeric syntax without evaluating expressions.
+            // The assigned value is known to be nonempty, even if it contains
+            // variables.
             "idx <- 1; x[-idx]",
             "idx <- 1 + 1; x[-idx]",
             "idx <- 0:2; x[-idx]",
@@ -375,11 +379,11 @@ mod tests {
     #[test]
     fn test_no_lint_negative_index_assertions() {
         for code in [
-            // A true any() establishes nonemptiness with one data argument.
+            // A true `any()` with one data argument proves that the index is nonempty.
             "if (any(idx > 0)) x[-idx]",
             "if (base::any((0 < idx), na.rm = TRUE)) x[-idx]",
             "if (any(na.rm = FALSE, idx > 0) && verbose) x[-idx]",
-            // Assertions must reject an empty index; named conditions are also supported.
+            // Assertions must reject an empty index. They can also have names.
             "stopifnot(length(idx) > 0); x[-idx]",
             "base::stopifnot(0 < base::length(idx)); x[-idx]",
             "stopifnot(verbose, nonempty = length(idx) != 0); x[-idx]",
@@ -1410,7 +1414,7 @@ mod tests {
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
-        // Only direct local assignments of numeric literals establish nonemptiness.
+        // Only direct local assignments prove that the index is nonempty.
         assert_snapshot!(snapshot_lint("idx[1] <- 1; x[-idx]"), @"
         warning: negative_index
          --> <test>:1:16

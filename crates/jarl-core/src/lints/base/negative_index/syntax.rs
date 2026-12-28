@@ -68,9 +68,9 @@ pub(super) fn call_name_and_package(
     })
 }
 
-/// Require an unconditional exit from this branch. Inspect only statements
-/// that run here: a nested function, a loop, or an arbitrary call may contain
-/// an exit without preventing the next statement from running.
+/// Check whether this branch always exits. Inspect only the statements that
+/// run here. A nested function, a loop or another call may contain an exit
+/// without preventing the next statement from running.
 pub(super) fn always_exits(expression: AnyRExpression) -> anyhow::Result<bool> {
     match unparenthesized(expression)? {
         AnyRExpression::RBreakExpression(_) | AnyRExpression::RNextExpression(_) => Ok(true),

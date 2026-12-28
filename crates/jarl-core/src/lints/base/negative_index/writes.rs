@@ -7,7 +7,7 @@ use oak_core::syntax_ext::RIdentifierExt;
 use super::syntax::unparenthesized;
 use crate::utils::{get_arg, get_arg_by_position, is_function_from};
 
-/// Returns the variable that `node` writes, if `node` is an assignment, an
+/// Return the variable that `node` writes, if `node` is an assignment, an
 /// `assign()` call with a literal name, or a `for` loop. A `for` loop assigns
 /// its index variable on each iteration.
 pub(super) fn written_name(node: &RSyntaxNode) -> Option<String> {
@@ -58,8 +58,9 @@ pub(super) fn local_assignment(
     })
 }
 
-/// Replacing part of an object, or calling a replacement function on it, can
-/// also change its length. Follow the modified object rather than its indices.
+/// Return the name of the variable that an assignment to `expression` modifies.
+/// For example, return `x` for `x[i]`, `x$a` and `names(x)`. These assignments
+/// can also change the length of `x`.
 fn modified_name(expression: AnyRExpression) -> anyhow::Result<Option<String>> {
     let object = match unparenthesized(expression)? {
         AnyRExpression::RIdentifier(identifier) => return Ok(Some(identifier.name_text())),

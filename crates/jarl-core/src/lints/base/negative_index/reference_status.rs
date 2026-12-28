@@ -12,16 +12,19 @@ use super::syntax::{
 use super::writes::{local_assignment, written_name};
 use crate::utils::{Formals, StatementsExt, get_arg, get_arg_by_name, is_function_from};
 
-/// The ancestors of a use within its function, and the function where the
-/// walk stopped with the end of the range where later writes matter.
+/// The code around a use, as found by [`Target::scopes`].
 struct Scopes {
+    /// The ancestors of the use, from the innermost to the outermost.
     ancestors: Vec<Scope>,
+    /// The function where the walk stopped, with the end of the range to scan
+    /// for writes.
     function: Option<(RFunctionDefinition, TextSize)>,
 }
 
 struct Scope {
     node: RSyntaxNode,
-    /// The end of the range where later writes matter.
+    /// The end of the range to scan for writes. [`Target::scopes`] explains how
+    /// we choose it.
     end: TextSize,
     /// For a statement list, the last statement that writes the reference
     /// before `end`.
@@ -75,8 +78,10 @@ impl Target {
         }))
     }
 
-    /// `measured_object` returns the subsetted object when the given
-    /// expression is its length or dimension.
+    /// Return what is known about the variable where it is used. Look at its
+    /// last assignment, then at the guards and conditions around the use.
+    /// `measured_object` returns the subsetted object when the given expression
+    /// is its length or dimension.
     pub(super) fn status(
         &self,
         unary: &RUnaryExpression,
@@ -311,8 +316,9 @@ impl Target {
         Ok(body.range().contains(self.position) && !self.has_write(body.syntax(), end))
     }
 
-    /// Evidence from a condition applies only while the checked value is
-    /// unchanged. The condition can assign the value that it checks, as in
+    /// Return what `condition` proves about the variable in `branch`. The
+    /// condition proves nothing if the branch changes the checked value. The
+    /// condition can assign the value that it checks, as in
     /// `if (length(idx <- f())) x[-idx]`.
     fn branch_status(
         &self,
@@ -358,8 +364,8 @@ impl Target {
         Ok(false)
     }
 
-    /// An early exit protects later uses when each branch meets one of these
-    /// conditions:
+    /// Check whether an `if` statement with an early exit protects later uses.
+    /// Each branch must meet one of these conditions:
     /// - it always exits, so its writes can't affect code after the `if`;
     /// - the condition proves that the variable is nonempty in this branch,
     ///   and the branch keeps the variable;
@@ -396,18 +402,18 @@ impl Target {
         }
     }
 
-    /// A successful assertion protects later statements only if an empty
-    /// variable would fail it. `stopifnot(idx > 0)` accepts empty vectors,
-    /// whereas `stopifnot(length(idx) > 0)` and `stopifnot(any(idx > 0))`
-    /// reject them.
+    /// Check whether a `stopifnot()` call protects later statements. It does
+    /// only if an empty variable makes it fail:
+    /// - `stopifnot(idx > 0)` accepts empty vectors;
+    /// - `stopifnot(length(idx) > 0)` and `stopifnot(any(idx > 0))` reject them.
     fn is_stopifnot_guard(&self, call: &RCall) -> anyhow::Result<bool> {
         if !is_function_from(call, "stopifnot", "base")? {
             return Ok(false);
         }
         let checked = self.after_writes_in(call);
         let arguments = call.arguments()?.items();
-        // These control how assertions are evaluated; they aren't ordinary
-        // assertions. Don't infer facts for these call forms.
+        // These arguments control how R evaluates the assertions. They aren't
+        // ordinary assertions, so we conclude nothing from such calls.
         if ["exprs", "exprObject", "local"]
             .iter()
             .any(|name| get_arg_by_name(&arguments, name).is_some())
@@ -424,9 +430,9 @@ impl Target {
         Ok(guarded)
     }
 
-    /// Determine what observing `truth` for this condition proves about the
-    /// variable. Negation reverses the truth value. `allow_empty` marks
-    /// assertions such as `stopifnot(idx > 0)`, which also accept `logical(0)`.
+    /// Return what is known about the variable when `condition` is `truth`.
+    /// Negation reverses the truth value. `allow_empty` marks assertions such
+    /// as `stopifnot(idx > 0)`, which also accept `logical(0)`.
     fn condition_status(
         &self,
         condition: AnyRExpression,
@@ -560,8 +566,10 @@ impl Target {
                 })
             }
             AnyRExpression::RCall(call) if self.is_length(&call)? => {
-                // A length outside zero, one, and two can't decide alone:
-                // `length(idx) != 1` is also true for a length of two.
+                // The index is known to be empty only if zero is the only
+                // possible length. Testing one isn't enough: `length(idx) != 1`
+                // excludes one but allows two. If both are excluded, so are all
+                // greater lengths.
                 Ok(if zero_result != truth {
                     IndexStatus::Safe
                 } else if result_at(1.0) != truth && result_at(2.0) != truth {
@@ -574,9 +582,9 @@ impl Target {
         }
     }
 
-    /// A true `any()` needs at least one true element. Accept only one data
-    /// argument: another argument could make it true while the variable is
-    /// empty.
+    /// Check whether a true `any()` call proves that the variable is nonempty.
+    /// Accept only one data argument: another argument could make the call true
+    /// while the variable is empty.
     fn is_any_guard(&self, call: &RCall) -> anyhow::Result<bool> {
         if !is_function_from(call, "any", "base")? {
             return Ok(false);
@@ -650,11 +658,15 @@ impl Target {
         self.last_write_start(node, end).is_some()
     }
 
-    /// Return the start of the last write before `end` in `node`. Writes in nested
-    /// function definitions don't run when the function is defined. When the
-    /// scan stops inside `else`, the matching `then` branch can't run on that
-    /// path. A scan through the end of a loop still considers both branches,
-    /// because either can run on an earlier iteration.
+    /// Return the start of the last write before `end` in `node`. Ignore these
+    /// writes:
+    /// - those in a nested function, because they don't run when R defines the
+    ///   function;
+    /// - those in the `then` branch when `end` is inside the matching `else`,
+    ///   because only one of the two branches runs.
+    ///
+    /// A scan through the end of a loop still considers both branches, because
+    /// either can run on an earlier iteration.
     fn last_write_start(&self, node: &RSyntaxNode, end: TextSize) -> Option<TextSize> {
         let mut walk = node.preorder();
         let mut consequence_to_skip = None;
@@ -734,11 +746,15 @@ fn code_text(expression: &AnyRExpression) -> anyhow::Result<String> {
     Ok(tokens.join(" "))
 }
 
-/// Return the condition that controls the branch of `ancestor` containing
-/// `position`, with the truth value that leads to that branch. The `while`
-/// condition is true each time its body starts. The right side of `&&` runs
-/// only when the left side is true, and the right side of `||` only when it
-/// is false. A use in the condition itself hasn't passed the check yet.
+/// Return the condition that controls the part of `ancestor` containing
+/// `position`, then that part, then the truth value that leads to it:
+/// - a branch of `if` runs when the condition is true, or false for `else`;
+/// - the body of `while` runs when the condition is true;
+/// - the right side of `&&` runs when the left side is true;
+/// - the right side of `||` runs when the left side is false.
+///
+/// Return `None` if `position` is in the condition itself, because the use
+/// hasn't passed the check yet.
 fn enclosing_condition(
     ancestor: &RSyntaxNode,
     position: TextSize,

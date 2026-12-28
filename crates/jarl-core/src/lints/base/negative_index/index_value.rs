@@ -1,5 +1,5 @@
-//! What a negated expression is known to contain, without evaluating
-//! variables: literals, constant arithmetic, `:` sequences, and `c()` calls.
+//! Classify what a negated expression contains. This covers literals, constant
+//! arithmetic, `:` sequences and `c()` calls. It never evaluates variables.
 
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
@@ -17,11 +17,13 @@ pub(super) enum IndexValue {
     Zero,
     /// Has no values, so negating it selects nothing.
     Empty,
-    /// A nonempty number that is not all zero but may not be positive, such
-    /// as `-1` or `i:j`.
+    /// A nonempty number or sequence that isn't known to be positive or zero,
+    /// such as `-1` or `i:j`. We don't report `i:j`, although it can be `0:0`.
     NonZero,
-    /// Another literal, such as `"a"`, `NA`, or `NULL`. Negating it fails or
-    /// gives `NA` rather than silently selecting nothing.
+    /// Another value that we don't report, such as:
+    /// - `TRUE`, because negating it removes the first element;
+    /// - `NA`, because negating it gives `NA`;
+    /// - `"a"` or `NULL`, because negating them fails.
     Other,
     /// Nothing is known.
     Unknown,
@@ -44,8 +46,8 @@ pub(super) enum IndexStatus {
 }
 
 impl IndexValue {
-    /// Only zero and empty values silently select nothing. Positive values
-    /// remove elements, and other literals fail or give `NA`.
+    /// Return the status of an index with this value. Only zero and empty
+    /// values silently select nothing, so the other known values are safe.
     pub(super) fn status(self) -> IndexStatus {
         match self {
             IndexValue::Zero => IndexStatus::Zero,
@@ -100,8 +102,9 @@ fn classify_number(value: f64) -> IndexValue {
     }
 }
 
-/// A `:` sequence is never empty. With constant ends, check every value it
-/// contains: `0.5:1` contains only `0.5`, which truncates to zero.
+/// Classify a `:` sequence, which is never empty. With constant ends, check
+/// every value it contains. For example, `0.5:1` contains only `0.5`, which
+/// truncates to zero.
 fn classify_sequence(binary: &RBinaryExpression) -> anyhow::Result<IndexValue> {
     let start = constant_value(&binary.left()?);
     let end = constant_value(&binary.right()?);
@@ -151,9 +154,9 @@ fn classify_call(call: &RCall) -> anyhow::Result<IndexValue> {
     }
 }
 
-/// One positive value is enough to remove an element. Otherwise, the least
-/// informative value decides. `NULL` adds no value, and `c()` with only
-/// `NULL` is `NULL`.
+/// Classify a `c()` call. One positive value is enough to remove an element.
+/// Otherwise, the least informative value decides. `NULL` adds no value, and
+/// `c()` with only `NULL` is `NULL`.
 fn classify_combination(arguments: &RArgumentList) -> anyhow::Result<IndexValue> {
     let options = ["recursive", "use.names"].map(|name| get_arg_by_name(arguments, name));
     let mut result = None;
@@ -228,8 +231,8 @@ pub(super) fn constant_value(expression: &AnyRExpression) -> Option<f64> {
     }
 }
 
-/// Recognize sequences that, if they yield any values, yield positive
-/// integers.
+/// Check whether `expression` is a sequence that contains only positive
+/// integers, such as `seq_along(x)` or `1:10`. The sequence can also be empty.
 pub(super) fn is_positive_index_sequence(expression: AnyRExpression) -> anyhow::Result<bool> {
     match unparenthesized(expression)? {
         AnyRExpression::RCall(call) => Ok(call_name_and_package(&call)?.is_some_and(
