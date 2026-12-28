@@ -18,6 +18,7 @@
   * `null_list` (#785, @JosephBARBIERDARNAL)
   * `one_call_pipe` (#737, @Yousa-Mirage)
   * `pipe_call` (#736, @Yousa-Mirage)
+  * `redundant_sign_check` (#853)
   * `terminal_close` (#811)
   * `todo_comment` (#739, @Yousa-Mirage)
   * `too_many_unnamed_arguments` (#552)

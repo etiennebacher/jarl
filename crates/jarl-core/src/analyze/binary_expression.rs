@@ -20,6 +20,7 @@ use crate::lints::base::pipe_call::pipe_call::pipe_call;
 use crate::lints::base::pipe_consistency::pipe_consistency::pipe_consistency;
 use crate::lints::base::pipe_return::pipe_return::pipe_return;
 use crate::lints::base::redundant_equals::redundant_equals::redundant_equals;
+use crate::lints::base::redundant_sign_check::redundant_sign_check::redundant_sign_check;
 use crate::lints::base::seq::seq::seq;
 use crate::lints::base::string_boundary::string_boundary::string_boundary;
 use crate::lints::base::undesirable_operator::undesirable_operator::undesirable_operator_binary;
@@ -89,6 +90,9 @@ pub fn binary_expression(r_expr: &RBinaryExpression, checker: &mut Checker) -> a
     }
     if checker.is_rule_enabled(Rule::RedundantEquals) {
         checker.report_diagnostic(redundant_equals(r_expr)?);
+    }
+    if checker.is_rule_enabled(Rule::RedundantSignCheck) {
+        checker.report_diagnostic(redundant_sign_check(r_expr)?);
     }
     if checker.is_rule_enabled(Rule::Seq) {
         checker.report_diagnostic(seq(r_expr)?);

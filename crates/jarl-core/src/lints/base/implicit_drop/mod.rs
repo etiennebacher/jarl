@@ -76,7 +76,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, 'a']
-          | -------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | -------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -89,7 +89,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, 1]
-          | ------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -102,7 +102,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, j]
-          | ------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -115,7 +115,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, cols]
-          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -128,7 +128,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, -1]
-          | ------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -141,7 +141,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[1, 'a']
-          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -154,7 +154,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[x$a > 1, j]
-          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -167,7 +167,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[1:3, 2]
-          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -181,7 +181,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, j = 'a']
-          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -194,7 +194,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[i = 1, 'a']
-          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -207,7 +207,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[i = 1, j = 'a']
-          | ----------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ----------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -220,7 +220,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[j = 'a', ]
-          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -233,7 +233,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[j = 'a', i = 1]
-          | ----------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ----------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -246,7 +246,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x['a', i = 1]
-          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -259,7 +259,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, f(a)]
-          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | --------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -272,7 +272,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, n + 1]
-          | ---------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ---------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -286,7 +286,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, c('a', b)]
-          | -------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | -------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -299,7 +299,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, c(TRUE, FALSE)]
-          | ------------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -312,7 +312,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, c(0, 1)]
-          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------ `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -325,7 +325,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, 0:1]
-          | -------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | -------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -338,7 +338,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, 1:1.5]
-          | ---------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ---------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -351,7 +351,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, 1:n]
-          | -------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | -------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -365,7 +365,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, c(.5, 2)]
-          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -378,7 +378,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, c(-1, -2)]
-          | -------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | -------------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -391,7 +391,7 @@ mod tests {
          --> <test>:1:1
           |
         1 | x[, c('a')]
-          | ----------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | ----------- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.
@@ -407,7 +407,7 @@ mod tests {
         2 | |   ,
         3 | |   'a'
         4 | | ]
-          | |_- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles.
+          | |_- `x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column.
           |
           = help: Set `drop = TRUE` or `drop = FALSE` explicitly.
         Found 1 error.

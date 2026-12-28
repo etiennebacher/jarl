@@ -62,7 +62,7 @@ impl Violation for ImplicitDrop {
         Rule::ImplicitDrop
     }
     fn body(&self) -> String {
-        "`x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles."
+        "`x[i, j]` without `drop` returns a vector for data frames but a tibble for tibbles if `j` is a single column."
             .to_string()
     }
     fn suggestion(&self) -> Option<String> {

@@ -144,6 +144,7 @@ dat <- as.data.frame(
       "✅",
       ""
     ),
+    c("redundant_sign_check", "suspicious", "❌", ""),
     c("rep_times_ignored", "suspicious", "❗", ""),
     c("repeat", "readability", "✅", ""),
     c("sample_int", "readability", "✅", ""),

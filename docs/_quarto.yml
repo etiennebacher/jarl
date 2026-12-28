@@ -161,6 +161,7 @@ website:
             - rules/quotes.md
             - rules/redundant_equals.md
             - rules/redundant_ifelse.md
+            - rules/redundant_sign_check.md
             - rules/rep_times_ignored.md
             - rules/repeat.md
             - rules/sample_int.md
