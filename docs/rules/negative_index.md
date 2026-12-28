@@ -58,11 +58,12 @@ nothing:
 - The subsetted object's own length or dimensions, such as `x[-length(x)]`,
   `df[-nrow(df), ]`, or `m[, -ncol(m)]`, and the group sizes `n()` and `.N`
   (`x[-n()]`, `dt[-.N]`).
-- Unmodified loop variables iterating over `seq_along()`, `seq_len()`,
-  `which()`, or a positive integer range such as `1:10`. This also applies
-  to the first parameter of a function applied to such a sequence with
-  `lapply()`, `sapply()`, `vapply()`, or `purrr::map()` and its variants,
-  as in `sapply(seq_along(x), function(i) x[-i])`.
+- Unmodified `for` loop variables, as in `for (i in 1:n) x[-i]`. They hold one
+  value at a time and are rarely zero.
+- The first parameter of a function applied to `seq_along()`, `seq_len()`,
+  `which()`, or a positive integer range such as `1:10`, with `lapply()`,
+  `sapply()`, `vapply()`, or `purrr::map()` and its variants, as in
+  `sapply(seq_along(x), function(i) x[-i])`.
 - Variables and fields, such as `idx` or `obj$idx`, checked against being
   empty and not modified since:
   - in an `if` or `while` condition, as in `if (length(idx) > 0) x[-idx]` or
@@ -88,5 +89,6 @@ nothing:
 
 - A check that only rules out an empty index, such as `length(idx) > 0`, is
   enough to skip the index, even though it could still contain `0`.
+- A loop variable that is zero isn't reported, as in `for (i in 0:3) x[-i]`.
 - Subsets of the index, as in `x[-idx[1]]`, are always reported.
 - Custom functions that stop execution are not recognized as early exits.

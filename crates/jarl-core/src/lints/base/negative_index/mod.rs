@@ -93,6 +93,10 @@ mod tests {
             "for (i in base::seq_len(nrow(df))) df[-i, ]",
             "for (i in which(cond)) x[-i]",
             "for (i in 1:10) x[-i]",
+            "for (i in 1:n) x[-i]",
+            "for (i in values) x[-i]",
+            "for (i in f(x)) if (i != j) x[-i]",
+            "if (length(idx) > 0) { for (idx in values) x[-idx] }",
             "for (i in seq_along(x)) { x[-i]; i <- integer() }",
             // Apply functions pass the indices to the first parameter one at a time.
             "sapply(seq_along(x), function(i) x[-i])",
@@ -1030,52 +1034,12 @@ mod tests {
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
-        assert_snapshot!(snapshot_lint("for (i in 1:n) x[-i]"), @"
-        warning: negative_index
-         --> <test>:1:18
-          |
-        1 | for (i in 1:n) x[-i]
-          |                  -- If this index is empty or zero, negating it drops every element instead of none.
-          |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
-        Found 1 error.
-        ");
-        assert_snapshot!(snapshot_lint("for (i in values) x[-i]"), @"
-        warning: negative_index
-         --> <test>:1:21
-          |
-        1 | for (i in values) x[-i]
-          |                     -- If this index is empty or zero, negating it drops every element instead of none.
-          |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
-        Found 1 error.
-        ");
         assert_snapshot!(snapshot_lint("df[-nrow(df)]"), @"
         warning: negative_index
          --> <test>:1:4
           |
         1 | df[-nrow(df)]
           |    --------- If this index is empty or zero, negating it drops every element instead of none.
-          |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
-        Found 1 error.
-        ");
-        assert_snapshot!(snapshot_lint("for (i in 1:0) x[-i]"), @"
-        warning: negative_index
-         --> <test>:1:18
-          |
-        1 | for (i in 1:0) x[-i]
-          |                  -- If this index is empty or zero, negating it drops every element instead of none.
-          |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
-        Found 1 error.
-        ");
-        assert_snapshot!(snapshot_lint("for (i in other::seq_len(3)) x[-i]"), @"
-        warning: negative_index
-         --> <test>:1:32
-          |
-        1 | for (i in other::seq_len(3)) x[-i]
-          |                                -- If this index is empty or zero, negating it drops every element instead of none.
           |
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
@@ -1749,21 +1713,7 @@ mod tests {
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
-        // A loop variable or a later iteration can change the index.
-        assert_snapshot!(snapshot_lint(
-            "if (length(idx) > 0) {
-  for (idx in values) x[-idx]
-}"
-        ), @"
-        warning: negative_index
-         --> <test>:2:25
-          |
-        2 |   for (idx in values) x[-idx]
-          |                         ---- If this index is empty or zero, negating it drops every element instead of none.
-          |
-          = help: Use a logical index, or check that the index is nonempty and nonzero first.
-        Found 1 error.
-        ");
+        // A later iteration can change the index.
         assert_snapshot!(snapshot_lint(
             "if (length(idx) > 0) {
   while (more) {

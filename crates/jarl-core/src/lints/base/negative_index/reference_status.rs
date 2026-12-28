@@ -271,7 +271,7 @@ impl Target {
                     IndexStatus::Unknown
                 }
             } else if let Some(statement) = RForStatement::cast_ref(&scope.node) {
-                if self.for_index_is_positive(&statement, scope.end)? {
+                if self.is_unmodified_loop_index(&statement, scope.end)? {
                     IndexStatus::Safe
                 } else {
                     IndexStatus::Unknown
@@ -292,10 +292,11 @@ impl Target {
         Ok(result)
     }
 
-    /// A `for` loop rebinds its own index on each iteration. Scan only the
-    /// body: a write after the use in this iteration doesn't affect the next
-    /// binding.
-    fn for_index_is_positive(
+    /// Check whether the variable is the index of this `for` loop. Accept any
+    /// sequence: the body runs only if there is a value, and loop indices are
+    /// rarely zero. The loop rebinds its index on each iteration, so scan only
+    /// the body: a write after the use doesn't affect the next binding.
+    fn is_unmodified_loop_index(
         &self,
         statement: &RForStatement,
         end: TextSize,
@@ -307,9 +308,7 @@ impl Target {
             return Ok(false);
         }
         let body = statement.body()?;
-        Ok(body.range().contains(self.position)
-            && is_positive_index_sequence(statement.sequence()?)?
-            && !self.has_write(body.syntax(), end))
+        Ok(body.range().contains(self.position) && !self.has_write(body.syntax(), end))
     }
 
     /// Evidence from a condition applies only while the checked value is
