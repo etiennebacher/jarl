@@ -75,13 +75,17 @@ mod tests {
             "x[+idx]",
             "x[\"-idx\"]",
             "x[`-idx`]",
-            "x[ # -idx\n idx]",
+            "
+x[ # -idx
+ idx]",
             "-x[idx]",
             "x[[-idx]]",
             "x[y[[-idx]]]",
             "x[f(function() -idx)]",
             "dt[x, roll = -tol]",
-            "# jarl-ignore negative_index: index is known to be nonempty\nx[-idx]",
+            "
+# jarl-ignore negative_index: index is known to be nonempty
+x[-idx]",
         ] {
             expect_no_lint(code, "negative_index", None);
         }
@@ -369,7 +373,9 @@ mod tests {
             "function(x, idx) { if (!length(idx)) { idx <- f(); return(x) }; x[-idx] }",
             // A fresh check restores protection after reassignment.
             "if (!length(idx)) stop('empty'); idx <- f(); if (!length(idx)) stop('empty'); x[-idx]",
-            "if (!length(idx)) testthat::skip('no indices')\nx[-idx]",
+            "
+if (!length(idx)) testthat::skip('no indices')
+x[-idx]",
             "test_that('a', { if (length(idx) == 0) skip('none'); expect_equal(x[-idx], y) })",
         ] {
             expect_no_lint(code, "negative_index", None);
@@ -1333,11 +1339,14 @@ mod tests {
           = help: Use a logical index, or handle a zero index explicitly.
         Found 1 error.
         ");
-        assert_snapshot!(snapshot_lint("x <- 1:3\nidx <- 0\nx[-idx]"), @"
+        assert_snapshot!(snapshot_lint("
+x <- 1:3
+idx <- 0
+x[-idx]"), @"
         warning: negative_index
-         --> <test>:3:3
+         --> <test>:4:3
           |
-        3 | x[-idx]
+        4 | x[-idx]
           |   ---- This index is zero, so negating it drops every element instead of none.
           |
           = help: Use a logical index, or handle a zero index explicitly.
@@ -1746,21 +1755,26 @@ mod tests {
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
-        assert_snapshot!(snapshot_lint("idx <- 1\nwhile (running) idx <- x[-idx] # comment\n"), @"
+        assert_snapshot!(snapshot_lint("
+idx <- 1
+while (running) idx <- x[-idx] # comment
+"), @"
         warning: negative_index
-         --> <test>:2:26
+         --> <test>:3:26
           |
-        2 | while (running) idx <- x[-idx] # comment
+        3 | while (running) idx <- x[-idx] # comment
           |                          ---- If this index is empty or zero, negating it drops every element instead of none.
           |
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
         Found 1 error.
         ");
-        assert_snapshot!(snapshot_lint("idx <- 1\nwhile (running) if (flag) idx <- f() else x[-idx]"), @"
+        assert_snapshot!(snapshot_lint("
+idx <- 1
+while (running) if (flag) idx <- f() else x[-idx]"), @"
         warning: negative_index
-         --> <test>:2:45
+         --> <test>:3:45
           |
-        2 | while (running) if (flag) idx <- f() else x[-idx]
+        3 | while (running) if (flag) idx <- f() else x[-idx]
           |                                             ---- If this index is empty or zero, negating it drops every element instead of none.
           |
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
@@ -1891,11 +1905,13 @@ mod tests {
 
     #[test]
     fn test_lint_negative_index_early_exit() {
-        assert_snapshot!(snapshot_lint("if (!length(idx)) other::cli_abort('empty')\nx[-idx]"), @"
+        assert_snapshot!(snapshot_lint("
+if (!length(idx)) other::cli_abort('empty')
+x[-idx]"), @"
         warning: negative_index
-         --> <test>:2:3
+         --> <test>:3:3
           |
-        2 | x[-idx]
+        3 | x[-idx]
           |   ---- If this index is empty or zero, negating it drops every element instead of none.
           |
           = help: Use a logical index, or check that the index is nonempty and nonzero first.
@@ -2108,7 +2124,9 @@ x[-idx]"
         for code in [
             "if (length(obj$idx) > 0) x[-obj$idx]",
             "if (length(obj@idx)) x[-obj@idx]",
-            "if (!length(res$drop)) return(x)\nx[-res$drop]",
+            "
+if (!length(res$drop)) return(x)
+x[-res$drop]",
             "stopifnot(length(res$drop) > 0); x[-res$drop]",
             "obj$idx <- c(1, 2); x[-obj$idx]",
             "obj$x[-length(obj$x)]",
