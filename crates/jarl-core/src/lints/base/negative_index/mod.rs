@@ -284,6 +284,34 @@ mod tests {
     }
 
     #[test]
+    fn test_negative_index_data_table_prefix() {
+        expect_no_lint("dt[, -..cols]", "negative_index", None);
+        expect_no_lint("dt[, -(..cols), with = FALSE]", "negative_index", None);
+        expect_no_lint("dt[a > 1, -..cols]", "negative_index", None);
+        // The prefix has this meaning only for columns, and `..1` is an element of `...`.
+        assert_snapshot!(snapshot_lint("x[-..idx]"), @"
+        warning: negative_index
+         --> <test>:1:3
+          |
+        1 | x[-..idx]
+          |   ------ If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("x[, -..1]"), @"
+        warning: negative_index
+         --> <test>:1:5
+          |
+        1 | x[, -..1]
+          |     ---- If this index is empty or zero, negating it drops every element instead of none.
+          |
+          = help: Use a logical index, or check that the index is nonempty and nonzero first.
+        Found 1 error.
+        ");
+    }
+
+    #[test]
     fn test_no_lint_negative_index_numeric_assignment() {
         for code in [
             // Direct assignments accept numeric syntax without evaluating expressions.

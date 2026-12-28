@@ -80,6 +80,8 @@ nothing:
   in `idx <- c(1, 3); x[-idx]`.
 - Variables and fields last assigned the length or dimension of the subsetted
   object, as in `n <- length(x); x[-n]`, if the object isn't modified since.
+- Columns excluded with the `..` prefix of `data.table`, as in `dt[, -..cols]`.
+  This keeps every column if `cols` is empty.
 - Named arguments in `[]`, such as `dt[x, roll = -tol]`.
 
 ## Limitations

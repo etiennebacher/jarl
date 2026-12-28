@@ -89,6 +89,8 @@ use super::syntax::{call_name_and_package, only_argument, reference, unparenthes
 ///   in `idx <- c(1, 3); x[-idx]`.
 /// - Variables and fields last assigned the length or dimension of the subsetted
 ///   object, as in `n <- length(x); x[-n]`, if the object isn't modified since.
+/// - Columns excluded with the `..` prefix of `data.table`, as in `dt[, -..cols]`.
+///   This keeps every column if `cols` is empty.
 /// - Named arguments in `[]`, such as `dt[x, roll = -tol]`.
 ///
 /// ## Limitations
@@ -122,6 +124,13 @@ pub fn negative_index(ast: &RSubset) -> anyhow::Result<Vec<Diagnostic>> {
 
         let operand = unparenthesized(unary.argument()?)?;
         if is_subset_extent(ast, &operand, position, index_count)? {
+            continue;
+        }
+
+        // `dt[, -..cols]` keeps every column if `cols` is empty or zero.
+        if position == 1
+            && reference(&operand).is_some_and(|reference| reference.text.starts_with(".."))
+        {
             continue;
         }
 
