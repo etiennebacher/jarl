@@ -651,6 +651,13 @@ declare_rules! {
         fix: Safe,
         min_r_version: None,
     },
+    RedundantSignCheck => {
+        name: "redundant_sign_check",
+        categories: [Susp],
+        default: Enabled,
+        fix: None,
+        min_r_version: None,
+    },
     RepTimesIgnored => {
         name: "rep_times_ignored",
         categories: [Susp],
