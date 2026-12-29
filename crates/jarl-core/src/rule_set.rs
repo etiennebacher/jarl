@@ -841,6 +841,13 @@ declare_rules! {
         fix: Unsafe,
         min_r_version: None,
     },
+    ZeroIndexing => {
+        name: "zero_indexing",
+        categories: [Susp],
+        default: Enabled,
+        fix: None,
+        min_r_version: None,
+    },
 
     //
     // ------------- COMMENTS -------------
