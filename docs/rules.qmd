@@ -39,8 +39,9 @@ The column "Has fix" can take the following values:
 	background-color: transparent !important;
 }
 
-.rt-text-content, .rt-td-inner {
-  color: #303d64
+.rt-text-content,
+.rt-td-inner {
+	color: #303d64
 }
 
 .rt-filter {
@@ -118,6 +119,7 @@ dat <- as.data.frame(
     c("misplaced_file_suppression", "comments", "❌", ""),
     c("misplaced_suppression", "comments", "❌", ""),
     c("missing_argument", "suspicious", "❌", ""),
+    c("negative_index", "suspicious", "❌", "Disabled by default"),
     c("nested_pipe", "readability", "❌", "Disabled by default"),
     c("notin", "readability", "✅", "R >= 4.6"),
     c("null_list", "performance", "❗", ""),
