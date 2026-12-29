@@ -9,6 +9,7 @@ use crate::lints::base::empty_file::empty_file::empty_file;
 use crate::lints::base::library_call::library_call::library_call;
 use crate::lints::base::todo_comment::todo_comment::todo_comment;
 use crate::lints::base::unreachable_code::unreachable_code::unreachable_code_top_level;
+use crate::lints::base::unused_argument::unused_argument::unused_argument;
 use crate::lints::base::unused_object::unused_object::unused_object;
 use crate::lints::comments::blanket_suppression::blanket_suppression::blanket_suppression;
 use crate::lints::comments::invalid_chunk_suppression::invalid_chunk_suppression::invalid_chunk_suppression;
@@ -59,6 +60,9 @@ pub(crate) fn check_document(
         );
         if checker.is_rule_enabled(Rule::UnusedObject) {
             unused_object(&info, semantic, &package.cross_file_used, checker)?;
+        }
+        if checker.is_rule_enabled(Rule::UnusedArgument) {
+            unused_argument(&info, semantic, checker)?;
         }
         if checker.is_rule_enabled(Rule::AssignmentOnIfNoElse) {
             for expression in &expressions {

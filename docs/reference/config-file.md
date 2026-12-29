@@ -348,5 +348,6 @@ configuration file, see the relevant rule documentation page for details:
 * [`undesirable_function`](../rules/undesirable_function.md#configuration-options)
 * [`undesirable_operator`](../rules/undesirable_operator.md#configuration-options)
 * [`unreachable_code`](../rules/unreachable_code.md#configuration-options)
+* [`unused_argument`](../rules/unused_argument.md#configuration-options)
 * [`unused_function`](../rules/unused_function.md#configuration-options)
 * [`unused_object`](../rules/unused_object.md#configuration-options)

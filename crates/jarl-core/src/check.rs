@@ -793,6 +793,13 @@ fn get_checks_roxygen(
                     &mut checker,
                 )?;
             }
+            if checker.is_rule_enabled(crate::rule_set::Rule::UnusedArgument) {
+                crate::lints::base::unused_argument::unused_argument::unused_argument(
+                    &info,
+                    semantic,
+                    &mut checker,
+                )?;
+            }
             if checker.is_rule_enabled(crate::rule_set::Rule::AssignmentOnIfNoElse) {
                 for expression in &owned {
                     for node in expression.descendants() {
