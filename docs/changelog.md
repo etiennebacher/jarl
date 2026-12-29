@@ -22,7 +22,7 @@
   * `todo_comment` (#739, @Yousa-Mirage)
   * `too_many_unnamed_arguments` (#552)
   * `unnecessary_anonymous_function` (#827)
-  * `zero_indexing` (#840)
+  * `zero_indexing` (#854, @73anthonyL)
 
 * Improved rules:
 
