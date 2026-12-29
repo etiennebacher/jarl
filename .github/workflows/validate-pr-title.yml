@@ -1,36 +1,30 @@
-# `pull_request_target` is safe and appropriate here: this workflow never
-# checks out PR code (no `actions/checkout` step) and only reads
-# `context.payload.pull_request.title` (metadata, not code). `pull_request_target`
-# is needed so that PRs opened from forks can still be validated
-# and labelled (which requires `pull-requests: write` and a token with
-# repo access).
-
-name: Pull request labeler
+name: Validate PR title
 
 on:
-  pull_request_target:
-    types: [opened, edited]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
-  labeler:
+  validate-title:
     runs-on: ubuntu-latest
     steps:
-      - name: Check for trailing spaces in PR title
+      - name: Check pull request title
         uses: actions/github-script@v9
         with:
           script: |
-            const title = context.payload.pull_request.title;
+            const { title, labels } = context.payload.pull_request;
+            const pattern = /^(build|chore|ci|depr|docs|feat|fix|perf|refactor|release|test)(!|): [A-Z].*[^.!?,… ]$/;
+
             if (title.endsWith(' ')) {
               core.setFailed('❌ PR title has trailing spaces. Please remove any spaces at the end of the title.');
             } else if (title.startsWith(' ')) {
               core.setFailed('❌ PR title has leading spaces. Please remove any spaces at the beginning of the title.');
+            } else if (labels.some((label) => label.name === 'skip changelog')) {
+              core.info('PR has the "skip changelog" label, skipping the title format check.');
+            } else if (!pattern.test(title)) {
+              core.setFailed('❌ Invalid PR title! Please update according to the contributing guidelines: https://jarl.etiennebacher.com/contributing');
+            } else {
+              core.info('PR title OK!');
             }
-
-      - name: Check pull request title
-        uses: thehanimo/pr-title-checker@v2.0.0
-        with:
-          GITHUB_TOKEN: ${{ secrets.JARL_PR_TITLE }}
