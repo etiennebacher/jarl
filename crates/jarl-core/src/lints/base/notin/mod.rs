@@ -127,4 +127,30 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_notin_in_own_definition() {
+        // The body of `%notin%` defines the operator, so `x %notin% y` would call itself.
+        for code in [
+            "`%notin%` <- function(x, y) !(x %in% y)",
+            "`%notin%` = function(x, y) !x %in% y",
+            "\"%notin%\" <- function(x, y) !(x %in% y)",
+            "assign(\"%notin%\", function(x, y) !(x %in% y))",
+            "`%notin%` <- (function(x, y) !(x %in% y))",
+        ] {
+            expect_no_lint(code, "notin", Some("4.6"));
+        }
+    }
+
+    #[test]
+    fn test_fix_notin_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec!["`%not_in%` <- function(x, y) !(x %in% y)"],
+                "notin",
+                Some("4.6")
+            )
+        );
+    }
 }

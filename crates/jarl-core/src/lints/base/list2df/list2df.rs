@@ -1,6 +1,8 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{Formals, get_arg, get_arg_by_position, node_contains_comments};
+use crate::utils::{
+    Formals, get_arg, get_arg_by_position, is_inside_definition_of, node_contains_comments,
+};
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
@@ -57,6 +59,9 @@ impl Violation for List2Df {
 
 pub fn list2df(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
     if fn_name != "do.call" {
+        return Ok(None);
+    }
+    if is_inside_definition_of(ast.syntax(), "list2DF") {
         return Ok(None);
     }
 

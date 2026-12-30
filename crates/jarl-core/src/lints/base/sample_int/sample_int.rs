@@ -1,6 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{Formals, drop_arg, get_arg, node_contains_comments};
+use crate::utils::{Formals, drop_arg, get_arg, is_inside_definition_of, node_contains_comments};
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
@@ -52,6 +52,10 @@ impl Violation for SampleInt {
 
 pub fn sample_int(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
     if fn_name != "sample" {
+        return Ok(None);
+    }
+    // The fix would call `sample.int()` inside its own definition.
+    if is_inside_definition_of(ast.syntax(), "sample.int") {
         return Ok(None);
     }
 

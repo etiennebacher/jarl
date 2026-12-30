@@ -161,4 +161,32 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_nzchar_in_own_definition() {
+        // The body of `nzchar` defines the function, so `nzchar(...)` would call itself.
+        for code in [
+            "nzchar <- function(x) x != ''",
+            "nzchar <- function(x) nchar(x) == 0",
+            "`nzchar` = function(x) x != ''",
+        ] {
+            expect_no_lint(code, "nzchar", None);
+        }
+    }
+
+    #[test]
+    fn test_fix_nzchar_outside_own_definition() {
+        // This fix is unsafe, so it only appears when unsafe fixes are on.
+        assert_snapshot!(
+            "fix_other_name",
+            get_unsafe_fixed_text(
+                vec![
+                    "is_set <- function(x) x != ''",
+                    "is_empty <- function(x) nchar(x) == 0",
+                ],
+                "nzchar",
+                None
+            )
+        );
+    }
 }

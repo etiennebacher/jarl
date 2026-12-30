@@ -1,0 +1,10 @@
+---
+source: crates/jarl-core/src/lints/base/lengths/mod.rs
+expression: "get_fixed_text(vec![\"n <- function(x) vapply(x, length, integer(1))\"],\n\"lengths\", None)"
+---
+OLD:
+====
+n <- function(x) vapply(x, length, integer(1))
+NEW:
+====
+n <- function(x) lengths(x)

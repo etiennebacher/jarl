@@ -1,6 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::node_contains_comments;
+use crate::utils::{is_inside_definition_of, node_contains_comments};
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 
@@ -79,6 +79,9 @@ pub fn notin(ast: &RUnaryExpression) -> anyhow::Result<Option<Diagnostic>> {
         return Ok(None);
     }
 
+    if is_inside_definition_of(ast.syntax(), "%notin%") {
+        return Ok(None);
+    }
     let range = ast.syntax().text_trimmed_range();
     let diagnostic = Diagnostic::new(
         ViolationData::new(

@@ -217,4 +217,31 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_any_duplicated_in_own_definition() {
+        // The body of `anyDuplicated` defines the function, so `anyDuplicated(...)` would call itself.
+        for code in [
+            "anyDuplicated <- function(x) any(duplicated(x))",
+            "anyDuplicated <- function(x, y) any(duplicated(x), duplicated(y))",
+            "`anyDuplicated` = function(x) any(duplicated(x))",
+        ] {
+            expect_no_lint(code, "any_duplicated", None);
+        }
+    }
+
+    #[test]
+    fn test_fix_any_duplicated_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec![
+                    "has_dup <- function(x) any(duplicated(x))",
+                    "has_dup <- function(x, y) any(duplicated(x), duplicated(y))",
+                ],
+                "any_duplicated",
+                None
+            )
+        );
+    }
 }

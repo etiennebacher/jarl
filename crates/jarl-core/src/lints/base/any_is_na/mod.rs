@@ -279,4 +279,34 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_any_is_na_in_own_definition() {
+        // The body of `anyNA` defines the function, so `anyNA(x)` would call itself.
+        for code in [
+            "anyNA <- function(x) any(is.na(x))",
+            "`anyNA` = function(x) any(is.na(x))",
+            "\"anyNA\" <- function(x, y) any(is.na(x), is.na(y))",
+            "assign(\"anyNA\", function(x) any(is.na(x)))",
+            "anyNA <- (function(x) any(is.na(x)))",
+            "assign(value = function(x) any(is.na(x)), x = \"anyNA\")",
+        ] {
+            expect_no_lint(code, "any_is_na", None);
+        }
+    }
+
+    #[test]
+    fn test_fix_any_is_na_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec![
+                    "has_na <- function(x) any(is.na(x))",
+                    "assign(anyNA, function(x) any(is.na(x)))",
+                ],
+                "any_is_na",
+                None
+            )
+        );
+    }
 }

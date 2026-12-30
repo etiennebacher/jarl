@@ -1,0 +1,24 @@
+---
+source: crates/jarl-core/src/lints/base/matrix_apply/mod.rs
+expression: "get_fixed_text(vec![\"my_sums <- function(x) apply(x, 1, sum)\",\n\"my_means <- function(x) apply(x, 2, mean, na.rm = TRUE)\",\n\"rowSums <- function(x) apply(x, 2, sum)\",], \"matrix_apply\", None)"
+---
+OLD:
+====
+my_sums <- function(x) apply(x, 1, sum)
+NEW:
+====
+my_sums <- function(x) rowSums(x)
+
+OLD:
+====
+my_means <- function(x) apply(x, 2, mean, na.rm = TRUE)
+NEW:
+====
+my_means <- function(x) colMeans(x, na.rm = TRUE)
+
+OLD:
+====
+rowSums <- function(x) apply(x, 2, sum)
+NEW:
+====
+rowSums <- function(x) colSums(x)

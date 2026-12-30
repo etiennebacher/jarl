@@ -1,0 +1,17 @@
+---
+source: crates/jarl-core/src/lints/base/any_duplicated/mod.rs
+expression: "get_fixed_text(vec![\"has_dup <- function(x) any(duplicated(x))\",\n\"has_dup <- function(x, y) any(duplicated(x), duplicated(y))\",],\n\"any_duplicated\", None)"
+---
+OLD:
+====
+has_dup <- function(x) any(duplicated(x))
+NEW:
+====
+has_dup <- function(x) anyDuplicated(x) > 0
+
+OLD:
+====
+has_dup <- function(x, y) any(duplicated(x), duplicated(y))
+NEW:
+====
+has_dup <- function(x, y) anyDuplicated(x) > 0 || anyDuplicated(y) > 0

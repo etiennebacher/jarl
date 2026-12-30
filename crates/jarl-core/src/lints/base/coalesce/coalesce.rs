@@ -1,7 +1,7 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
 use crate::utils::StatementsExt;
-use crate::utils::{is_function_from, node_contains_comments};
+use crate::utils::{is_function_from, is_inside_definition_of, node_contains_comments};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -112,6 +112,11 @@ pub fn coalesce(ast: &RIfStatement) -> anyhow::Result<Option<Diagnostic>> {
     );
     let default = single_expression(&default);
     let null_default = empty_braces || matches!(default, Some(AnyRExpression::RNullExpression(_)));
+    // A fix to `%||%` would call the function being defined, so skip it there.
+    // The `NULL` default fix gives `x` and is safe.
+    if !null_default && is_inside_definition_of(ast.syntax(), "%||%") {
+        return Ok(None);
+    }
 
     // Build the message and help.
     let pattern = match (negated, null_default) {

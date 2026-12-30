@@ -1,0 +1,17 @@
+---
+source: crates/jarl-core/src/lints/base/nzchar/mod.rs
+expression: "get_unsafe_fixed_text(vec![\"is_set <- function(x) x != ''\",\n\"is_empty <- function(x) nchar(x) == 0\",], \"nzchar\", None)"
+---
+OLD:
+====
+is_set <- function(x) x != ''
+NEW:
+====
+is_set <- function(x) nzchar(x, keepNA = TRUE)
+
+OLD:
+====
+is_empty <- function(x) nchar(x) == 0
+NEW:
+====
+is_empty <- function(x) !nzchar(x, keepNA = TRUE)

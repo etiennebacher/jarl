@@ -1,0 +1,10 @@
+---
+source: crates/jarl-core/src/lints/base/coalesce/mod.rs
+expression: "get_fixed_text(vec![\"`%||%` <- function(x, y) if (is.null(x)) NULL else x\"],\n\"coalesce\", Some(\"4.4\"))"
+---
+OLD:
+====
+`%||%` <- function(x, y) if (is.null(x)) NULL else x
+NEW:
+====
+`%||%` <- function(x, y) x

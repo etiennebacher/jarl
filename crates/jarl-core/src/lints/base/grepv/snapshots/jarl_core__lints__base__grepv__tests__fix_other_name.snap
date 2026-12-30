@@ -1,0 +1,10 @@
+---
+source: crates/jarl-core/src/lints/base/grepv/mod.rs
+expression: "get_fixed_text(vec![\"my_grep <- function(pattern, x, ...) grep(pattern, x, value = TRUE, ...)\"],\n\"grepv\", Some(\"4.5\"))"
+---
+OLD:
+====
+my_grep <- function(pattern, x, ...) grep(pattern, x, value = TRUE, ...)
+NEW:
+====
+my_grep <- function(pattern, x, ...) grepv(pattern, x, ...)

@@ -1,6 +1,8 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{Formals, get_arg, get_function_name, node_contains_comments};
+use crate::utils::{
+    Formals, get_arg, get_function_name, is_inside_definition_of, node_contains_comments,
+};
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
 
@@ -46,6 +48,15 @@ const FORMALS_NCHAR: Formals = &["x"];
 /// See `?nzchar`
 /// <!-- docs: end -->
 pub fn nzchar(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic>> {
+    let diagnostic = nzchar_diagnostic(ast)?;
+    // Every diagnostic here suggests `nzchar()`, which must not be called inside its own definition.
+    if diagnostic.is_some() && is_inside_definition_of(ast.syntax(), "nzchar") {
+        return Ok(None);
+    }
+    Ok(diagnostic)
+}
+
+fn nzchar_diagnostic(ast: &RBinaryExpression) -> anyhow::Result<Option<Diagnostic>> {
     // Check for comparisons of `nchar(x)` with zero, such as `nchar(x) == 0`
     if let Some(diagnostic) = nchar_zero_comparison(ast)? {
         return Ok(Some(diagnostic));
