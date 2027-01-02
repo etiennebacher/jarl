@@ -74,6 +74,20 @@ use crate::utils::get_function_name;
 ///   share the same namespace, meaning that an object defined in `R/a.R` could
 ///   seamlessly be detected as used in `R/b.R`.
 ///
+/// - S3 methods registered when the package is loaded, with `s3_register()`
+///   from `vctrs` or `rlang` (or a copy of it in the package). For example, this
+///   doesn't report `filter.my_class` as unused:
+///
+///   ```r
+///   filter.my_class <- my_method
+///
+///   .onLoad <- function(libname, pkgname) {
+///     vctrs::s3_register("dplyr::filter", "my_class")
+///   }
+///   ```
+///
+///   The generic and the class must be literal strings.
+///
 /// - Some functions that can call other quoted functions (e.g. `do.call()`) are
 ///   supported.
 ///
