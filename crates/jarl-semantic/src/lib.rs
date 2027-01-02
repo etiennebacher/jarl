@@ -12,7 +12,7 @@ use air_r_syntax::{
     AnyRArgumentName, AnyRExpression, RArgument, RBinaryExpression, RCall, RForStatement,
     RIfStatement, RStringValue, RSyntaxKind, RSyntaxNode,
 };
-use biome_rowan::{AstNode, AstSeparatedList, SyntaxNodeCast, TextRange, TextSize};
+use biome_rowan::{AstNode, AstSeparatedList, SyntaxNodeCast, TextRange, TextSize, WalkEvent};
 use oak_core::syntax_ext::{AnyRSelectorExt, RIdentifierExt};
 use oak_semantic::DefinitionId;
 use oak_semantic::effects::BoundArguments;
@@ -166,6 +166,8 @@ pub struct SemanticInfo<'a> {
     /// Reads that oak's index doesn't record, collected by the AST pass. Each
     /// entry is `(name, read range)`. They come from:
     /// - string interpolation (`glue("{x}")`, cli markup, custom delimiters);
+    /// - interpolation of a string stored in a variable
+    ///   (`msg <- "{x}"; glue(msg)`);
     /// - lookups by name (`do.call("f", …)`, data.table's `..cols`);
     /// - custom infix operators;
     /// - names that a `source()`d file reads from the caller's environment.
@@ -174,6 +176,11 @@ pub struct SemanticInfo<'a> {
     /// definition visible at its position. So a read doesn't keep alive a
     /// reassignment of the same name that comes later in the same scope.
     positional_uses: Vec<(String, TextRange)>,
+    /// Calls that interpolate their arguments, such as `glue(msg)` and
+    /// `cli_abort(msg)`. Each entry is `(call, interpolation style)`.
+    /// [`Self::collect_interpolated_variable_uses`] looks up the variables
+    /// passed to these calls.
+    interpolating_calls: Vec<(RCall, InterpolationFlavor)>,
     /// Code that R parses but never evaluates. An identifier in one of these
     /// ranges is neither a definition nor a use.
     ///
@@ -262,6 +269,7 @@ impl<'a> SemanticInfo<'a> {
             short_circuit_ranges: Vec::new(),
             loop_ranges: Vec::new(),
             positional_uses: Vec::new(),
+            interpolating_calls: Vec::new(),
             nse_ranges: unevaluated.to_vec(),
             available_packages,
             formula_ranges: Vec::new(),
@@ -273,6 +281,7 @@ impl<'a> SemanticInfo<'a> {
         this.collect_ast_passes(expressions);
         this.resolve_assignment_groups();
         this.collect_sourced_file_uses();
+        this.collect_interpolated_variable_uses();
         let scopes: Vec<ScopeId> = this.scope_ids().collect();
         this.precompute_reaching_uses(&scopes);
         // This must run before `precompute_positional_uses`, which empties
@@ -539,16 +548,31 @@ impl<'a> SemanticInfo<'a> {
         // The read happens where the string is, so identifiers in it resolve
         // to the definitions visible at this position.
         let read_range = node.text_trimmed_range();
+        // This scan uses glue's default delimiters.
+        // `collect_custom_glue_interpolation` handles calls that change
+        // them with `.open` and `.close`.
+        self.collect_flavored_interpolation(&content, flavor, ("{", "}"), read_range);
+    }
+
+    /// Collect the identifiers that `content` reads when a call interpolates
+    /// it. `flavor` is the interpolation style of that call.
+    ///
+    /// `open` and `close` are glue's delimiters. cli strings ignore them,
+    /// because cli always uses `{` and `}`.
+    fn collect_flavored_interpolation(
+        &mut self,
+        content: &str,
+        flavor: InterpolationFlavor,
+        (open, close): (&str, &str),
+        read_range: TextRange,
+    ) {
         match flavor {
             // cli's inline markup (`{.field {x}}`) mixes styling with
             // interpolation. So cli strings need a scan that understands the
             // markup, not the plain glue scan.
-            InterpolationFlavor::CliMarkup => self.collect_cli_interpolation(&content, read_range),
-            // This scan uses glue's default delimiters.
-            // `collect_custom_glue_interpolation` handles calls that change
-            // them with `.open` and `.close`.
+            InterpolationFlavor::CliMarkup => self.collect_cli_interpolation(content, read_range),
             InterpolationFlavor::Glue => {
-                for segment in scan_interpolation_segments(&content, "{", "}") {
+                for segment in scan_interpolation_segments(content, open, close) {
                     self.collect_interpolation_reads(segment, read_range);
                 }
             }
@@ -593,15 +617,9 @@ impl<'a> SemanticInfo<'a> {
         if !self.package_available(package) {
             return;
         }
-        let open = named_string_arg(args, ".open");
-        let close = named_string_arg(args, ".close");
         // Do nothing unless the call changes a delimiter.
         // `collect_string_interpolation` already handles the default case.
-        if open.is_none() && close.is_none() {
-            return;
-        }
-        let open = open.unwrap_or_else(|| "{".to_string());
-        let close = close.unwrap_or_else(|| "}".to_string());
+        let (open, close) = glue_delimiters(args);
         if open == "{" && close == "}" {
             return;
         }
@@ -624,6 +642,99 @@ impl<'a> SemanticInfo<'a> {
                 self.collect_interpolation_reads(segment, read_range);
             }
         }
+    }
+
+    /// Collect the reads in strings that are stored in a variable before a call
+    /// interpolates them, as in `msg <- "hi {foo}"; cli_abort(msg)`.
+    ///
+    /// R only reads `foo` when `cli_abort()` runs, not when it assigns `msg`.
+    /// So we record the read where `msg` is passed to the call. It resolves to
+    /// the definition of `foo` visible there.
+    fn collect_interpolated_variable_uses(&mut self) {
+        for (call, flavor) in std::mem::take(&mut self.interpolating_calls) {
+            let args = call_args(&call);
+            let (open, close) = glue_delimiters(&args);
+            let identifiers = args
+                .iter()
+                .filter_map(|arg| arg.value())
+                .flat_map(|value| value.syntax().descendants())
+                .filter(|node| node.kind() == RSyntaxKind::R_IDENTIFIER);
+            for identifier in identifiers {
+                let read_range = identifier.text_trimmed_range();
+                for content in self.strings_reaching(read_range.start()) {
+                    self.collect_flavored_interpolation(
+                        &content,
+                        flavor,
+                        (&open, &close),
+                        read_range,
+                    );
+                }
+            }
+        }
+    }
+
+    /// Return the string literals that can be part of the value of the
+    /// variable read at `pos`. Return an empty list if there is no variable
+    /// read at `pos`.
+    ///
+    /// The value can use other variables, so we follow those too. For example,
+    /// in `msg <- "a"; msg <- c(msg, "b"); glue(msg)`, the `msg` passed to
+    /// `glue()` gives `a` and `b`.
+    ///
+    /// We skip two parts of a value:
+    /// - Function definitions. Their strings are in the function's code, not
+    ///   in the value.
+    /// - Interpolating calls. In `msg <- glue("{x}")`, glue already replaced
+    ///   `{x}`. So a later call that receives `msg` doesn't read `x` again.
+    fn strings_reaching(&self, pos: TextSize) -> Vec<String> {
+        let mut strings = Vec::new();
+        let mut pending = vec![pos];
+        // In a loop, a definition can depend on itself, as in
+        // `msg <- c(msg, "a")`. So we visit each definition only once.
+        let mut visited: HashSet<(ScopeId, DefinitionId)> = HashSet::new();
+        while let Some(pos) = pending.pop() {
+            let Some((scope, use_id, _)) = self.index.use_at(pos) else {
+                continue;
+            };
+            for (def_scope, def_id) in self.index.reaching_definitions(scope, use_id) {
+                if !visited.insert((def_scope, def_id)) {
+                    continue;
+                }
+                let def = &self.index.definitions(def_scope)[def_id];
+                let Some(value) = definition_value(def, &self.root) else {
+                    continue;
+                };
+                let mut preorder = value.preorder();
+                while let Some(event) = preorder.next() {
+                    let WalkEvent::Enter(node) = event else {
+                        continue;
+                    };
+                    match node.kind() {
+                        RSyntaxKind::R_FUNCTION_DEFINITION => preorder.skip_subtree(),
+                        RSyntaxKind::R_CALL => {
+                            if let Some(call) = node.cast::<RCall>()
+                                && self.available_interpolation(&call).is_some()
+                            {
+                                preorder.skip_subtree();
+                            }
+                        }
+                        RSyntaxKind::R_STRING_VALUE => strings.extend(string_literal_value(&node)),
+                        RSyntaxKind::R_IDENTIFIER => {
+                            pending.push(node.text_trimmed_range().start());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        strings
+    }
+
+    /// Return the interpolation style of `call`, if this file can use the
+    /// package that provides the called function.
+    fn available_interpolation(&self, call: &RCall) -> Option<InterpolationFlavor> {
+        let (flavor, package) = call_interpolation(&call_name(call)?)?;
+        self.package_available(package).then_some(flavor)
     }
 
     /// Parse the code inside a glue-style `{...}` as R code, and record what
@@ -722,6 +833,9 @@ impl<'a> SemanticInfo<'a> {
         };
 
         self.collect_custom_glue_interpolation(&name, &args);
+        if let Some(flavor) = self.available_interpolation(call) {
+            self.interpolating_calls.push((call.clone(), flavor));
+        }
 
         match name.as_str() {
             // Quoting calls that oak's effects registry doesn't cover.
@@ -1350,6 +1464,15 @@ fn named_string_arg(args: &[RArgument], name: &str) -> Option<String> {
     string_literal_value(node)
 }
 
+/// Return the opening and closing delimiters of a glue call. These are the
+/// values of `.open` and `.close`, or `{` and `}` by default.
+fn glue_delimiters(args: &[RArgument]) -> (String, String) {
+    (
+        named_string_arg(args, ".open").unwrap_or_else(|| "{".to_string()),
+        named_string_arg(args, ".close").unwrap_or_else(|| "}".to_string()),
+    )
+}
+
 /// Packages with functions that interpolate `{...}` in their string arguments.
 /// Keep this list in sync with [`glue_interpolation_package`] and
 /// [`is_cli_markup_function`], which decide which package applies.
@@ -1374,13 +1497,17 @@ enum InterpolationFlavor {
 fn interpolation_flavor(node: &RSyntaxNode) -> Option<(InterpolationFlavor, &'static str)> {
     node.ancestors()
         .filter_map(|ancestor| ancestor.cast::<RCall>())
-        .find_map(|call| {
-            let name = call_name(&call)?;
-            if is_cli_markup_function(&name) {
-                return Some((InterpolationFlavor::CliMarkup, "cli"));
-            }
-            glue_interpolation_package(&name).map(|package| (InterpolationFlavor::Glue, package))
-        })
+        .find_map(|call| call_interpolation(&call_name(&call)?))
+}
+
+/// Return the interpolation style of the function `name`, and the package
+/// that provides it. Return `None` if the function doesn't interpolate its
+/// arguments.
+fn call_interpolation(name: &str) -> Option<(InterpolationFlavor, &'static str)> {
+    if is_cli_markup_function(name) {
+        return Some((InterpolationFlavor::CliMarkup, "cli"));
+    }
+    glue_interpolation_package(name).map(|package| (InterpolationFlavor::Glue, package))
 }
 
 /// Return the package that provides `name`, if `name` interpolates its string
@@ -1492,6 +1619,30 @@ fn string_literal_value(node: &RSyntaxNode) -> Option<String> {
         .inner_string_text()
         .ok()
         .map(|t| t.text().to_string())
+}
+
+/// Return the expression that gives `def` its value:
+/// - for an assignment, the assigned value;
+/// - for a parameter, its default.
+///
+/// Return `None` for other definitions, such as `for` variables, and for
+/// parameters without a default.
+fn definition_value(def: &Definition, root: &RSyntaxNode) -> Option<RSyntaxNode> {
+    let value = match def.kind() {
+        DefinitionKind::Assignment(ptr) | DefinitionKind::SuperAssignment(ptr) => {
+            let bin = ptr.to_node(root);
+            let op = bin.operator().ok()?;
+            if matches!(op.text_trimmed(), "->" | "->>") {
+                bin.left().ok()?
+            } else {
+                bin.right().ok()?
+            }
+        }
+        DefinitionKind::Parameter(ptr) => ptr.to_node(root).default()?.value().ok()?,
+        DefinitionKind::Assign { value, .. } => value.as_ref()?.to_node(root),
+        DefinitionKind::ForVariable(_) | DefinitionKind::Import { .. } => return None,
+    };
+    Some(value.into_syntax())
 }
 
 /// Return `true` if the value of this assignment is a function definition.
