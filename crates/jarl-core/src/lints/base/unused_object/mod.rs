@@ -1527,8 +1527,8 @@ library(glue)
 foo <- 1
 msg <- "hi <foo>"
 glue(msg, .open = "<", .close = ">")"#,
-            // The string is interpolated where the call is, so `foo` can be
-            // defined after `msg`.
+            // `cli_abort()` interpolates the string, so `foo` can be defined
+            // after `msg`.
             r#"
 msg <- "hi {foo}"
 foo <- 1

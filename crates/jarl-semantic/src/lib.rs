@@ -165,8 +165,9 @@ pub struct SemanticInfo<'a> {
     loop_ranges: Vec<TextRange>,
     /// Reads that oak's index doesn't record, collected by the AST pass. Each
     /// entry is `(name, read range)`. They come from:
-    /// - string interpolation (`glue("{x}")`, cli markup, custom delimiters,
-    ///   strings passed through a variable);
+    /// - string interpolation (`glue("{x}")`, cli markup, custom delimiters);
+    /// - interpolation of a string stored in a variable
+    ///   (`msg <- "{x}"; glue(msg)`);
     /// - lookups by name (`do.call("f", …)`, data.table's `..cols`);
     /// - custom infix operators;
     /// - names that a `source()`d file reads from the caller's environment.
@@ -175,10 +176,10 @@ pub struct SemanticInfo<'a> {
     /// definition visible at its position. So a read doesn't keep alive a
     /// reassignment of the same name that comes later in the same scope.
     positional_uses: Vec<(String, TextRange)>,
-    /// Calls that interpolate their string arguments, such as `glue(msg)` and
-    /// `cli_abort(msg)`, with the style they use.
+    /// Calls that interpolate their arguments, such as `glue(msg)` and
+    /// `cli_abort(msg)`. Each entry is `(call, interpolation style)`.
     /// [`Self::collect_interpolated_variable_uses`] looks up the variables
-    /// passed to them.
+    /// passed to these calls.
     interpolating_calls: Vec<(RCall, InterpolationFlavor)>,
     /// Code that R parses but never evaluates. An identifier in one of these
     /// ranges is neither a definition nor a use.
@@ -553,10 +554,11 @@ impl<'a> SemanticInfo<'a> {
         self.collect_flavored_interpolation(&content, flavor, ("{", "}"), read_range);
     }
 
-    /// Collect the identifiers that the string `content` reads, when a call
-    /// interpolates it with the style `flavor`.
+    /// Collect the identifiers that `content` reads when a call interpolates
+    /// it. `flavor` is the interpolation style of that call.
     ///
-    /// `delimiters` only applies to glue: cli always uses `{` and `}`.
+    /// `open` and `close` are glue's delimiters. cli strings ignore them,
+    /// because cli always uses `{` and `}`.
     fn collect_flavored_interpolation(
         &mut self,
         content: &str,
@@ -642,12 +644,12 @@ impl<'a> SemanticInfo<'a> {
         }
     }
 
-    /// Collect the reads in strings that reach an interpolating call through a
-    /// variable, as in `msg <- "hi {foo}"; cli_abort(msg)`.
+    /// Collect the reads in strings that are stored in a variable before a call
+    /// interpolates them, as in `msg <- "hi {foo}"; cli_abort(msg)`.
     ///
-    /// The call interpolates the string, not the assignment. So `foo` is read
-    /// where `msg` is passed to the call, and resolves to the definition
-    /// visible there.
+    /// R only reads `foo` when `cli_abort()` runs, not when it assigns `msg`.
+    /// So we record the read where `msg` is passed to the call. It resolves to
+    /// the definition of `foo` visible there.
     fn collect_interpolated_variable_uses(&mut self) {
         for (call, flavor) in std::mem::take(&mut self.interpolating_calls) {
             let args = call_args(&call);
@@ -672,20 +674,23 @@ impl<'a> SemanticInfo<'a> {
     }
 
     /// Return the string literals that can be part of the value of the
-    /// variable read at `pos`. Return nothing if `pos` is not a variable read.
+    /// variable read at `pos`. Return an empty list if there is no variable
+    /// read at `pos`.
     ///
-    /// This follows variables used in the value too. So for the last `msg` in
-    /// `msg <- "a"; msg <- c(msg, "b"); msg`, this returns `a` and `b`.
+    /// The value can use other variables, so we follow those too. For example,
+    /// in `msg <- "a"; msg <- c(msg, "b"); glue(msg)`, the `msg` passed to
+    /// `glue()` gives `a` and `b`.
     ///
-    /// Two parts of a value are skipped:
-    /// - Function definitions, because their strings are not the value itself.
+    /// We skip two parts of a value:
+    /// - Function definitions. Their strings are in the function's code, not
+    ///   in the value.
     /// - Interpolating calls. In `msg <- glue("{x}")`, glue already replaced
-    ///   `{x}`, so a later call that receives `msg` doesn't read `x` again.
+    ///   `{x}`. So a later call that receives `msg` doesn't read `x` again.
     fn strings_reaching(&self, pos: TextSize) -> Vec<String> {
         let mut strings = Vec::new();
         let mut pending = vec![pos];
-        // A definition in a loop can depend on itself, so we visit each one
-        // only once.
+        // In a loop, a definition can depend on itself, as in
+        // `msg <- c(msg, "a")`. So we visit each definition only once.
         let mut visited: HashSet<(ScopeId, DefinitionId)> = HashSet::new();
         while let Some(pos) = pending.pop() {
             let Some((scope, use_id, _)) = self.index.use_at(pos) else {
@@ -1459,8 +1464,8 @@ fn named_string_arg(args: &[RArgument], name: &str) -> Option<String> {
     string_literal_value(node)
 }
 
-/// Return the opening and closing delimiters of a glue call: the values of
-/// `.open` and `.close`, or `{` and `}` by default.
+/// Return the opening and closing delimiters of a glue call. These are the
+/// values of `.open` and `.close`, or `{` and `}` by default.
 fn glue_delimiters(args: &[RArgument]) -> (String, String) {
     (
         named_string_arg(args, ".open").unwrap_or_else(|| "{".to_string()),
@@ -1616,9 +1621,12 @@ fn string_literal_value(node: &RSyntaxNode) -> Option<String> {
         .map(|t| t.text().to_string())
 }
 
-/// Return the expression that gives `def` its value: the value of an
-/// assignment, or the default of a parameter. Return `None` if there is no
-/// such expression, for example for a `for` variable.
+/// Return the expression that gives `def` its value:
+/// - for an assignment, the assigned value;
+/// - for a parameter, its default.
+///
+/// Return `None` for other definitions, such as `for` variables, and for
+/// parameters without a default.
 fn definition_value(def: &Definition, root: &RSyntaxNode) -> Option<RSyntaxNode> {
     let value = match def.kind() {
         DefinitionKind::Assignment(ptr) | DefinitionKind::SuperAssignment(ptr) => {
