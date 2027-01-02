@@ -59,7 +59,9 @@ use crate::rule_set::Rule;
 /// - functions whose body is empty, is `NULL`, or only throws an error, such as
 ///   `function(x) stop("Not implemented")`. To add functions that throw an error,
 ///   use the option `extend-stopping-functions` of the rule
-///   [`unreachable_code`](unreachable_code.md).
+///   [`unreachable_code`](unreachable_code.md);
+/// - functions that call `.Defunct()`, unless this call is nested in other code
+///   such as `if`.
 ///
 /// The `...` argument is never reported.
 ///

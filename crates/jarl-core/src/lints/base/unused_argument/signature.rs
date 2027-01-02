@@ -224,19 +224,29 @@ fn assigned_name(function: &RFunctionDefinition) -> anyhow::Result<Option<String
     })
 }
 
-/// Check whether the function has no real body yet. This is the case if the
-/// body is empty, is `NULL`, or only calls one of `stopping_functions`.
+/// Check whether the function has no real body. This is the case if the body:
+/// - is empty or is `NULL`;
+/// - only calls one of `stopping_functions`;
+/// - calls `.Defunct()` in one of its own statements, even after other code:
+///   `function(x) { msg <- "Removed."; .Defunct(msg = msg) }`. A call nested in
+///   another statement, such as an `if`, doesn't count.
 pub(super) fn is_placeholder(
     function: &RFunctionDefinition,
     stopping_functions: &HashSet<String>,
 ) -> anyhow::Result<bool> {
     let body = match function.body()? {
         AnyRExpression::RBracedStatements(braced) => {
-            let mut statements = braced.expressions().into_iter();
-            match (statements.next(), statements.next()) {
-                (None, _) => return Ok(true),
-                (Some(statement), None) => statement,
-                _ => return Ok(false),
+            let statements: Vec<_> = braced.expressions().into_iter().collect();
+            for statement in &statements {
+                if let AnyRExpression::RCall(call) = statement
+                    && get_function_name(call.function()?) == ".Defunct"
+                {
+                    return Ok(true);
+                }
+            }
+            match <[_; 1]>::try_from(statements) {
+                Ok([statement]) => statement,
+                Err(statements) => return Ok(statements.is_empty()),
             }
         }
         body => body,

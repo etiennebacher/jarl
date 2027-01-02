@@ -153,6 +153,35 @@ mod tests {
     }
 
     #[test]
+    fn test_defunct() {
+        expect_no_lints(&[
+            "f <- function(x) .Defunct('g')",
+            "f <- function(x) {\n  msg <- 'Removed.'\n  .Defunct(msg = msg)\n}",
+            "f <- function(x) {\n  base::.Defunct('g')\n  invisible(NULL)\n}",
+        ]);
+        // The function still works in some cases
+        assert_snapshot!(snapshot_lint("f <- function(x, y) {\n  if (y) .Defunct('g')\n  1\n}"), @"
+        warning: unused_argument
+         --> <test>:1:15
+          |
+        1 | f <- function(x, y) {
+          |               - Argument `x` is never used.
+          |
+        Found 1 error.
+        ");
+        // `.Defunct()` is only called in a nested function
+        assert_snapshot!(snapshot_lint("f <- function(x) {\n  g <- function() { .Defunct('h') }\n  g\n}"), @"
+        warning: unused_argument
+         --> <test>:1:15
+          |
+        1 | f <- function(x) {
+          |               - Argument `x` is never used.
+          |
+        Found 1 error.
+        ");
+    }
+
+    #[test]
     fn test_lint_unused() {
         assert_snapshot!(snapshot_lint("add <- function(x, y, na.rm = FALSE) {\n  x + y\n}"), @"
         warning: unused_argument
