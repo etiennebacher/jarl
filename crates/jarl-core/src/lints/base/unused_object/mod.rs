@@ -1507,6 +1507,172 @@ f()",
     }
 
     #[test]
+    fn test_no_lint_interpolation_through_variable() {
+        expect_no_lint(
+            "foo <- 1\nmsg <- \"hi {foo}\"\ncli::cli_abort(msg)",
+            "unused_object",
+            None,
+        );
+        expect_no_lint(
+            "foo <- 1\nmsg <- \"hi {.val {foo}}\"\ncli::cli_abort(c(\"Error\", i = msg))",
+            "unused_object",
+            None,
+        );
+        expect_no_lint(
+            "library(glue)\nfoo <- 1\n\"hi {foo}\" -> msg\nglue(msg)",
+            "unused_object",
+            None,
+        );
+        expect_no_lint(
+            "library(glue)\nfoo <- 1\nmsg <- \"hi <foo>\"\nglue(msg, .open = \"<\", .close = \">\")",
+            "unused_object",
+            None,
+        );
+        // The string is interpolated where the call is, so `foo` can be
+        // defined after `msg`.
+        expect_no_lint(
+            "msg <- \"hi {foo}\"\nfoo <- 1\ncli::cli_abort(msg)",
+            "unused_object",
+            None,
+        );
+        expect_no_lint(
+            "f <- function(msg = \"hi {foo}\") {\n  foo <- 1\n  cli::cli_abort(msg)\n}\nf()",
+            "unused_object",
+            None,
+        );
+    }
+
+    #[test]
+    fn test_no_lint_interpolation_through_variable_several_strings() {
+        expect_no_lint(
+            "
+a <- 1
+b <- 2
+if (cond) {
+  msg <- \"{a}\"
+} else {
+  msg <- \"{b}\"
+}
+cli::cli_abort(msg)",
+            "unused_object",
+            None,
+        );
+        // The value of `msg` is built in several steps.
+        expect_no_lint(
+            "
+a <- 1
+b <- 2
+msg <- \"{a}\"
+msg <- c(msg, i = \"{b}\")
+cli::cli_abort(msg)",
+            "unused_object",
+            None,
+        );
+        // `msg` depends on itself.
+        expect_no_lint(
+            "
+a <- 1
+msg <- NULL
+for (i in 1:3) {
+  msg <- c(msg, \"{a}\")
+}
+cli::cli_abort(msg)",
+            "unused_object",
+            None,
+        );
+    }
+
+    #[test]
+    fn test_lint_variable_string_not_interpolated() {
+        // `message()` doesn't interpolate `msg`.
+        assert_snapshot!(
+            snapshot_lint("library(cli)\nfoo <- 1\nmsg <- \"hi {foo}\"\nmessage(msg)"),
+            @"
+        warning: unused_object
+         --> <test>:2:1
+          |
+        2 | foo <- 1
+          | --- Object `foo` is defined but never used.
+          |
+        Found 1 error.
+        "
+        );
+        // `msg` has another value when it reaches `cli_abort()`.
+        assert_snapshot!(
+            snapshot_lint("
+library(cli)
+foo <- 1
+msg <- \"hi {foo}\"
+print(msg)
+msg <- \"bye\"
+cli_abort(msg)"),
+            @"
+        warning: unused_object
+         --> <test>:3:1
+          |
+        3 | foo <- 1
+          | --- Object `foo` is defined but never used.
+          |
+        Found 1 error.
+        "
+        );
+        // Without cli, `cli_abort()` is an unknown function.
+        assert_snapshot!(
+            snapshot_lint("foo <- 1\nmsg <- \"hi {foo}\"\ncli_abort(msg)"),
+            @"
+        warning: unused_object
+         --> <test>:1:1
+          |
+        1 | foo <- 1
+          | --- Object `foo` is defined but never used.
+          |
+        Found 1 error.
+        "
+        );
+    }
+
+    #[test]
+    fn test_lint_interpolation_through_variable_reassignment() {
+        // The second `foo` comes after the call that interpolates `msg`.
+        assert_snapshot!(
+            snapshot_lint("
+library(cli)
+foo <- 1
+msg <- \"hi {foo}\"
+cli_text(msg)
+foo <- 2"),
+            @"
+        warning: unused_object
+         --> <test>:6:1
+          |
+        6 | foo <- 2
+          | --- Object `foo` is defined but never used.
+          |
+        Found 1 error.
+        "
+        );
+        // `glue()` already replaced `{foo}` before the second `foo`.
+        assert_snapshot!(
+            snapshot_lint("
+library(cli)
+library(glue)
+foo <- 1
+msg <- glue(\"hi {foo}\")
+foo <- 2
+cli_text(msg)"),
+            @"
+        warning: unused_object
+         --> <test>:6:1
+          |
+        6 | foo <- 2
+          | --- Object `foo` is defined but never used.
+          |
+        Found 1 error.
+        "
+        );
+    }
+
+    #[test]
     fn test_no_lint_custom_operator_used() {
         // oak doesn't model `1 %op% 2` as a use of the `%op%` binding, so a
         // custom infix operator defined via a non-function RHS would otherwise
