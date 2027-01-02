@@ -608,6 +608,144 @@ fn test_unexported_alias_is_flagged() -> anyhow::Result<()> {
 }
 
 #[test]
+fn test_s3_register_methods_not_flagged() -> anyhow::Result<()> {
+    // `s3_register()` adds these methods to the namespace when the package is
+    // loaded, so NAMESPACE doesn't list them. The last method is defined in
+    // the same file as the call.
+    let case = CliTest::package_with_files([
+        ("NAMESPACE", "export(impl)\n"),
+        (
+            "R/methods.R",
+            "impl <- function(x, ...) x
+filter.my_class <- impl
+mutate.my_class <- impl
+select.my.class <- impl
+pull.my_class <- impl
+",
+        ),
+        (
+            "R/zzz.R",
+            r#".onLoad <- function(libname, pkgname) {
+  s3_register("dplyr::filter", "my_class")
+  vctrs::s3_register("dplyr::mutate", "my_class", method = NULL)
+  if (TRUE) {
+    rlang::s3_register(class = "my.class", "dplyr::select")
+  }
+  s3_register("dplyr::pull", 'my_class')
+  s3_register("dplyr::arrange", "my_class")
+}
+arrange.my_class <- impl
+"#,
+        ),
+    ])?;
+
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("unused_object,unused_function")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: true
+    exit_code: 0
+    ----- stdout -----
+    ── Summary ──────────────────────────────────────
+    All checks passed!
+
+    ----- stderr -----
+    "
+    );
+
+    Ok(())
+}
+
+#[test]
+fn test_s3_register_other_objects_still_flagged() -> anyhow::Result<()> {
+    // - `filter.other` has a class that isn't registered.
+    // - `mutate.my_class` isn't used because the call passes its own method.
+    // - `select.my_class` is only registered in a comment.
+    // - `pull.my_class` is passed to a function with another name.
+    let case = CliTest::package_with_files([
+        ("NAMESPACE", "export(impl)\n"),
+        (
+            "R/methods.R",
+            "impl <- function(x, ...) x
+filter.other <- impl
+mutate.my_class <- impl
+select.my_class <- impl
+pull.my_class <- impl
+",
+        ),
+        (
+            "R/zzz.R",
+            r#".onLoad <- function(libname, pkgname) {
+  s3_register("dplyr::filter", "my_class")
+  s3_register("dplyr::mutate", "my_class", impl)
+  # s3_register("dplyr::select", "my_class")
+  other_register("dplyr::pull", "my_class")
+}
+"#,
+        ),
+    ])?;
+
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("unused_object")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: unused_object
+     --> R/methods.R:2:1
+      |
+    2 | filter.other <- impl
+      | ------------ Object `filter.other` is defined but never used.
+      |
+
+    warning: unused_object
+     --> R/methods.R:3:1
+      |
+    3 | mutate.my_class <- impl
+      | --------------- Object `mutate.my_class` is defined but never used.
+      |
+
+    warning: unused_object
+     --> R/methods.R:4:1
+      |
+    4 | select.my_class <- impl
+      | --------------- Object `select.my_class` is defined but never used.
+      |
+
+    warning: unused_object
+     --> R/methods.R:5:1
+      |
+    5 | pull.my_class <- impl
+      | ------------- Object `pull.my_class` is defined but never used.
+      |
+
+
+    ── Summary ──────────────────────────────────────
+    Found 4 errors.
+
+    ----- stderr -----
+    "
+    );
+
+    Ok(())
+}
+
+#[test]
 fn test_object_used_in_non_package_r_directory_not_flagged() -> anyhow::Result<()> {
     // No DESCRIPTION, but an `R/` directory: R collates those files
     // alphabetically into one environment, the same convention as a package

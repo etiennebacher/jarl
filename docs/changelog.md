@@ -36,6 +36,8 @@
     `anyDuplicated(x) > 0 || anyDuplicated(y) > 0` (#849, @Yousa-Mirage).
   * `unused_object` now detects string interpolation when the string is stored in a
     variable first, e.g. `msg <- "hi {foo}"; cli::cli_abort(msg)` (#858).
+  * `unused_object` no longer reports S3 methods that are registered with
+    `s3_register()`, e.g. `vctrs::s3_register("dplyr::filter", "my_class")`.
 
 * Jarl handles parsing errors better, which may lead to more code being analysed
   in files with parsing errors (#762). Thanks to Davis Vaughan for his work

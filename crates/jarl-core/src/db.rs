@@ -26,6 +26,8 @@ use std::sync::Arc;
 
 use aether_path::FilePath;
 use air_r_parser::RParserOptions;
+use air_r_syntax::{AnyRExpression, RCall, RSyntaxNode};
+use biome_rowan::AstNode;
 use oak_db::{Db, File, OakDatabase, Package, SourceDb, workspace_files};
 use oak_scan::ScanScheduler;
 use oak_semantic::semantic_index::{DefinitionKind, SemanticCallKind, SemanticIndex};
@@ -33,6 +35,7 @@ use rayon::prelude::*;
 
 use crate::lints::base::unused_function::unused_function::function_reads;
 use crate::package::find_package_root;
+use crate::utils::{Formals, get_arg, get_function_name};
 
 /// One scanned R package: its root directory plus the R source files oak
 /// discovered under it, split by load-order classification.
@@ -70,6 +73,8 @@ struct FileUses {
     source_targets: Vec<PathBuf>,
     /// See [`function_reads`].
     function_reads: HashSet<String>,
+    /// See [`registered_s3_methods`].
+    registered_s3_methods: HashSet<String>,
 }
 
 /// Which files a given file can read top-level bindings from.
@@ -365,6 +370,11 @@ impl AnalysisDb {
                 );
                 let mut uses = collect_file_uses(path.clone(), &index);
                 uses.function_reads = function_reads(&source, &parsed.syntax(), &index);
+                // Most files never call `s3_register()`, so check the text
+                // before walking the tree.
+                if source.contains("s3_register") {
+                    uses.registered_s3_methods = registered_s3_methods(&parsed.syntax());
+                }
                 Some((Arc::new(index), uses))
             })
             .collect();
@@ -408,6 +418,22 @@ impl AnalysisDb {
                 };
                 for definer in definers {
                     if **definer != reader.path && visibility.sees(&reader.path, definer) {
+                        used.entry((*definer).clone())
+                            .or_default()
+                            .insert(name.clone());
+                    }
+                }
+            }
+        }
+
+        // `s3_register()` looks the method up by name in the package's
+        // namespace. Unlike a free use, this also counts for a method defined
+        // in the same file as the call, because that file's own index doesn't
+        // record the lookup.
+        for (_, registrar) in &built {
+            for name in &registrar.registered_s3_methods {
+                for definer in definers_of.get(name.as_str()).into_iter().flatten() {
+                    if visibility.sees(&registrar.path, definer) {
                         used.entry((*definer).clone())
                             .or_default()
                             .insert(name.clone());
@@ -529,7 +555,50 @@ fn collect_file_uses(path: PathBuf, index: &SemanticIndex) -> FileUses {
         import_uses,
         source_targets,
         function_reads: HashSet::new(),
+        registered_s3_methods: HashSet::new(),
     }
+}
+
+/// The signature of `s3_register()`, the same in `vctrs` and `rlang`.
+const FORMALS_S3_REGISTER: Formals = &["generic", "class", "method"];
+
+/// Return the S3 methods that `s3_register()` calls look up by name.
+///
+/// `s3_register("dplyr::filter", "my_class")` registers the function
+/// `filter.my_class` when the package is loaded. NAMESPACE doesn't list that
+/// method, and no code reads its name.
+///
+/// We ignore the namespace of the call, because packages often copy
+/// `s3_register()` into their own code. We skip a call when:
+/// - its generic or its class isn't a literal string;
+/// - it passes its own `method`, which is then an ordinary read.
+fn registered_s3_methods(root: &RSyntaxNode) -> HashSet<String> {
+    root.descendants()
+        .filter_map(RCall::cast)
+        .filter_map(|call| registered_s3_method(&call))
+        .collect()
+}
+
+fn registered_s3_method(call: &RCall) -> Option<String> {
+    if get_function_name(call.function().ok()?) != "s3_register" {
+        return None;
+    }
+    let argument = |name: &str| get_arg(call, FORMALS_S3_REGISTER, name)?.value();
+    let string = |name: &str| {
+        let value = argument(name)?;
+        let string = value.as_any_r_value()?.as_r_string_value()?;
+        Some(string.inner_string_text().ok()?.text().to_string())
+    };
+
+    // `method = NULL` is the default, so it still looks the method up by name.
+    if argument("method").is_some_and(|value| !matches!(value, AnyRExpression::RNullExpression(_)))
+    {
+        return None;
+    }
+
+    let generic = string("generic")?;
+    let (_, generic) = generic.rsplit_once("::")?;
+    Some(format!("{generic}.{}", string("class")?))
 }
 
 /// Convert an `Import` definition's file URL back to the relativized path
