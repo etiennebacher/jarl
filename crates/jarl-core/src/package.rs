@@ -13,8 +13,9 @@ pub use crate::lints::base::duplicated_function_definition::duplicated_function_
 use crate::lints::base::duplicated_function_definition::duplicated_function_definition::{
     compute_duplicates_from_shared, scan_top_level_assignments,
 };
+use crate::lints::base::unused_argument::signature::functions_used_as_values;
 use crate::lints::base::unused_function::unused_function::{
-    collect_files, compute_unused_from_shared, function_reads, has_cpp_extension,
+    collect_files, compute_unused_from_shared, function_reads, has_cpp_extension, local_reads,
 };
 use crate::namespace::Namespace;
 use crate::rule_set::Rule;
@@ -79,6 +80,9 @@ pub(crate) struct SharedFileData {
     /// For an R/ file that parses, the names it reads according to its syntax
     /// tree (see [`crate::lints::base::unused_function::unused_function::function_reads`]).
     pub function_reads: Option<HashSet<String>>,
+    /// For an R/ file that parses, the names it uses as values (see
+    /// [`functions_used_as_values`]).
+    pub value_uses: HashSet<String>,
     pub scope: FileScope,
 }
 
@@ -100,6 +104,11 @@ pub struct PackageAnalysis {
     /// Names exported by each package's NAMESPACE, with `exportPattern()`
     /// expanded against all top-level definitions in that package.
     pub namespace_exports: HashMap<PathBuf, HashSet<String>>,
+    /// Names that the R/ files of a package use as values, such as `f` in
+    /// `lapply(x, f)`. Keyed by the relativized path of each R/ file. All the
+    /// R/ files of a package share the same set. Empty unless
+    /// `unused_argument` runs.
+    pub value_uses: HashMap<PathBuf, Arc<HashSet<String>>>,
     /// Per-file set of top-level object names that are read from *another*
     /// file. Keyed by relativized file path. All of a package's R files share
     /// one namespace, so a top-level binding defined in one file and used in
@@ -131,6 +140,8 @@ pub struct PackageFileAnalysis {
     /// for `unused_object`: is this top-level binding read somewhere the file's
     /// own analysis can't see?
     pub cross_file_used: HashSet<String>,
+    /// See [`PackageAnalysis::value_uses`].
+    pub value_uses: Arc<HashSet<String>>,
 }
 
 impl PackageFileAnalysis {
@@ -144,6 +155,7 @@ impl PackageFileAnalysis {
                 .unwrap_or_default(),
             unused_functions: pkg.unused_functions.get(file).cloned().unwrap_or_default(),
             cross_file_used: pkg.cross_file_used.get(file).cloned().unwrap_or_default(),
+            value_uses: pkg.value_uses.get(file).cloned().unwrap_or_default(),
         }
     }
 }
@@ -308,8 +320,9 @@ pub fn make_package_analysis(
     let check_duplicates = rules.contains(&Rule::DuplicatedFunctionDefinition);
     let check_unused = rules.contains(&Rule::UnusedFunction);
     let check_unused_object = rules.contains(&Rule::UnusedObject);
+    let check_unused_argument = rules.contains(&Rule::UnusedArgument);
 
-    if !check_duplicates && !check_unused && !check_unused_object {
+    if !check_duplicates && !check_unused && !check_unused_object && !check_unused_argument {
         return PackageAnalysis::default();
     }
 
@@ -361,21 +374,32 @@ pub fn make_package_analysis(
             let rel_path = PathBuf::from(air_fs::relativize_path(path));
             // Reuse the cross-file pass when it ran. Otherwise index only R/
             // files: that pass would also index every other file of the
-            // project, which `unused_function` doesn't need.
-            let function_reads = if !check_unused || *scope != FileScope::R {
-                None
+            // project, which the other rules don't need.
+            let needs_reads = check_unused || check_unused_argument;
+            let (function_reads, value_uses) = if !needs_reads || *scope != FileScope::R {
+                (None, None)
             } else if check_unused_object {
-                cross_file.function_reads.get(&rel_path).cloned()
+                (
+                    cross_file.function_reads.get(&rel_path).cloned(),
+                    cross_file.value_uses.get(&rel_path).cloned(),
+                )
             } else {
                 let parsed = air_r_parser::parse(&content, RParserOptions::default());
-                (!parsed.has_errors()).then(|| {
+                let reads = (!parsed.has_errors()).then(|| {
                     let index = oak_semantic::build_index(
                         &parsed.tree(),
                         oak_semantic::NoopImportsResolver,
                     );
-                    function_reads(&content, &parsed.syntax(), &index)
-                })
+                    let root = parsed.syntax();
+                    let locals = local_reads(&root, &index);
+                    (
+                        function_reads(&content, &root, &locals),
+                        functions_used_as_values(&root, &locals),
+                    )
+                });
+                reads.unzip()
             };
+            let value_uses = value_uses.unwrap_or_default();
             let symbol_counts = if check_unused && function_reads.is_none() {
                 scan_symbols(&content)
             } else {
@@ -398,6 +422,7 @@ pub fn make_package_analysis(
                     assignments,
                     symbol_counts,
                     function_reads,
+                    value_uses,
                     scope: FileScope::R,
                 })
             } else {
@@ -413,6 +438,7 @@ pub fn make_package_analysis(
                     assignments,
                     symbol_counts,
                     function_reads,
+                    value_uses,
                     scope: *scope,
                 })
             }
@@ -431,6 +457,12 @@ pub fn make_package_analysis(
             &config.rule_options.unused_function,
             namespaces,
         )
+    } else {
+        HashMap::new()
+    };
+
+    let value_uses = if check_unused_argument {
+        collect_value_uses(&shared_data)
     } else {
         HashMap::new()
     };
@@ -476,10 +508,36 @@ pub fn make_package_analysis(
         duplicate_assignments,
         unused_functions,
         namespace_exports,
+        value_uses,
         cross_file_used: cross_file.used,
         file_indices: cross_file.indices,
         source_index_cache: cross_file.source_index_cache,
     }
+}
+
+/// Gather the names that the R/ files of each package use as values. Give every
+/// file the names of its whole package, because these files share a namespace.
+fn collect_value_uses(shared_data: &[SharedFileData]) -> HashMap<PathBuf, Arc<HashSet<String>>> {
+    let r_files = || shared_data.iter().filter(|file| file.scope == FileScope::R);
+
+    let mut by_package: HashMap<&Path, HashSet<String>> = HashMap::new();
+    for file in r_files() {
+        by_package
+            .entry(&file.package_root)
+            .or_default()
+            .extend(file.value_uses.iter().cloned());
+    }
+    let by_package: HashMap<&Path, Arc<HashSet<String>>> = by_package
+        .into_iter()
+        .map(|(root, names)| (root, Arc::new(names)))
+        .collect();
+
+    r_files()
+        .filter_map(|file| {
+            let names = by_package.get(file.package_root.as_path())?;
+            Some((file.rel_path.clone(), Arc::clone(names)))
+        })
+        .collect()
 }
 
 /// The linted R files that live outside any R package (no `DESCRIPTION`
@@ -605,6 +663,7 @@ pub(crate) fn scan_r_package_paths(paths: &[PathBuf], with_symbols: bool) -> Vec
                 assignments,
                 symbol_counts,
                 function_reads: None,
+                value_uses: HashSet::new(),
                 scope: FileScope::R,
             })
         })

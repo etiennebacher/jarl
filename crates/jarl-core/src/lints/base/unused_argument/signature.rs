@@ -4,9 +4,11 @@
 use std::collections::HashSet;
 
 use air_r_syntax::*;
-use biome_rowan::AstNode;
+use biome_rowan::{AstNode, TextRange};
 use oak_core::syntax_ext::RIdentifierExt;
+use oak_semantic::semantic_index::SemanticIndex;
 
+use crate::lints::base::unused_function::unused_function::{is_assignment_target, local_reads};
 use crate::utils::{StatementsExt, get_arg, get_function_name};
 
 /// Functions that R calls when it loads or unloads a package.
@@ -51,10 +53,13 @@ const DEFAULT_GENERICS: &[&str] = &[
     "weighted.mean", "weights", "window", "window<-", "with", "within", "xtfrm",
 ];
 
-/// What the file tells us about the functions called by other code.
+/// What the file and its package tell us about the functions called by other
+/// code.
 pub(super) struct ImposedSignatures<'a> {
-    /// Names used as the value of an argument, such as `f` in `lapply(x, f)`.
-    argument_values: HashSet<String>,
+    /// Names that the file uses as values (see [`functions_used_as_values`]).
+    value_uses: HashSet<String>,
+    /// Names that the R/ files of the package use as values.
+    package_value_uses: &'a HashSet<String>,
     /// Generics defined in the file, found from `UseMethod("name")`.
     generics: HashSet<String>,
     /// Names in the NAMESPACE file. This includes the generics listed in
@@ -65,16 +70,13 @@ pub(super) struct ImposedSignatures<'a> {
 impl<'a> ImposedSignatures<'a> {
     pub(super) fn new(
         root: &RSyntaxNode,
+        semantic: &SemanticIndex,
+        package_value_uses: &'a HashSet<String>,
         namespace_exports: &'a HashSet<String>,
     ) -> anyhow::Result<Self> {
-        let mut argument_values = HashSet::new();
         let mut generics = HashSet::new();
         for node in root.descendants() {
-            if let Some(argument) = RArgument::cast_ref(&node) {
-                if let Some(AnyRExpression::RIdentifier(value)) = argument.value() {
-                    argument_values.insert(value.name_text());
-                }
-            } else if let Some(call) = RCall::cast(node)
+            if let Some(call) = RCall::cast(node)
                 && get_function_name(call.function()?) == "UseMethod"
                 && let Some(generic) = get_arg(&call, &["generic", "object"], "generic")
                 && let Some(AnyRExpression::AnyRValue(AnyRValue::RStringValue(generic))) =
@@ -83,21 +85,29 @@ impl<'a> ImposedSignatures<'a> {
                 generics.insert(generic.inner_string_text()?.to_string());
             }
         }
-        Ok(Self { argument_values, generics, namespace_exports })
+        Ok(Self {
+            value_uses: functions_used_as_values(root, &local_reads(root, semantic)),
+            package_value_uses,
+            generics,
+            namespace_exports,
+        })
     }
 
     /// Check whether the author of `function` can freely choose its arguments.
     /// This is not the case for:
     /// - a function that isn't assigned to a name, such as
     ///   `lapply(x, function(i) 1)` or a method in a list;
-    /// - a named function passed to another one, as in `lapply(x, f)`;
+    /// - a named function used as a value, as in `lapply(x, f)`;
     /// - an S3 method, which must accept the arguments of its generic;
     /// - a package hook, such as `.onLoad()`.
     pub(super) fn is_free(&self, function: &RFunctionDefinition) -> anyhow::Result<bool> {
         let Some(name) = assigned_name(function)? else {
             return Ok(false);
         };
-        Ok(!self.argument_values.contains(&name)
+        // Another file can only see the functions defined at the top level.
+        let is_used_as_value = self.value_uses.contains(&name)
+            || (self.package_value_uses.contains(&name) && !is_nested(function));
+        Ok(!is_used_as_value
             && !PACKAGE_HOOKS.contains(&name.as_str())
             && !self.is_s3_method(&name))
     }
@@ -112,6 +122,85 @@ impl<'a> ImposedSignatures<'a> {
                 || self.namespace_exports.contains(generic)
         })
     }
+}
+
+/// Return the names that `root` uses without calling them directly. If one of
+/// them is a function, other code chooses the arguments it receives. For
+/// example, this returns `f` for:
+/// - `lapply(x, f)`;
+/// - `g <- f`, or `g <- if (a) f else NULL`;
+/// - `function(callback = f) 1`;
+/// - `do.call("f", args)`.
+///
+/// Skip `local_reads`, which are the reads of local variables and parameters.
+pub(crate) fn functions_used_as_values(
+    root: &RSyntaxNode,
+    local_reads: &HashSet<TextRange>,
+) -> HashSet<String> {
+    let mut names = HashSet::new();
+    for node in root.descendants() {
+        if let Some(identifier) = RIdentifier::cast_ref(&node) {
+            if is_value(&node) && !local_reads.contains(&node.text_trimmed_range()) {
+                names.insert(identifier.name_text());
+            }
+        } else if let Some(call) = RCall::cast(node)
+            && let Some(name) = function_named_in_do_call(&call)
+        {
+            names.insert(name);
+        }
+    }
+    names
+}
+
+/// Return `false` if the identifier `node` is called, assigned to, or doesn't
+/// refer to a variable, such as `x` in `f(x = 1)` and `df$x`.
+fn is_value(node: &RSyntaxNode) -> bool {
+    let Some(parent) = node.parent() else {
+        return true;
+    };
+    match parent.kind() {
+        RSyntaxKind::R_ARGUMENT_NAME_CLAUSE
+        | RSyntaxKind::R_PARAMETER
+        | RSyntaxKind::R_EXTRACT_EXPRESSION
+        | RSyntaxKind::R_NAMESPACE_EXPRESSION => false,
+        // The arguments have their own parent, so this is the called function.
+        RSyntaxKind::R_CALL => false,
+        RSyntaxKind::R_BINARY_EXPRESSION => {
+            !is_assignment_target(&parent, node) && !is_called_by_pipe(&parent, node)
+        }
+        _ => true,
+    }
+}
+
+/// Check whether `node` is `f` in `x %>% f`, which calls `f(x)`.
+fn is_called_by_pipe(parent: &RSyntaxNode, node: &RSyntaxNode) -> bool {
+    RBinaryExpression::cast_ref(parent).is_some_and(|pipe| {
+        pipe.operator()
+            .is_ok_and(|operator| operator.text_trimmed() == "%>%")
+            && pipe.right().is_ok_and(|right| right.syntax() == node)
+    })
+}
+
+/// Return `f` for `do.call("f", args)`.
+fn function_named_in_do_call(call: &RCall) -> Option<String> {
+    if get_function_name(call.function().ok()?) != "do.call" {
+        return None;
+    }
+    match get_arg(call, &["what"], "what")?.value()? {
+        AnyRExpression::AnyRValue(AnyRValue::RStringValue(name)) => {
+            Some(name.inner_string_text().ok()?.to_string())
+        }
+        _ => None,
+    }
+}
+
+/// Check whether `function` is defined inside another function.
+fn is_nested(function: &RFunctionDefinition) -> bool {
+    function
+        .syntax()
+        .ancestors()
+        .skip(1)
+        .any(|node| node.kind() == RSyntaxKind::R_FUNCTION_DEFINITION)
 }
 
 /// Return the name that `function` is assigned to, as in `f <- function() 1` or

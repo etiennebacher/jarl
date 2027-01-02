@@ -797,6 +797,7 @@ fn get_checks_roxygen(
                 crate::lints::base::unused_argument::unused_argument::unused_argument(
                     &info,
                     semantic,
+                    &std::collections::HashSet::new(),
                     &mut checker,
                 )?;
             }

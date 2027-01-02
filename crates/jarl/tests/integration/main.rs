@@ -33,5 +33,6 @@ mod toml;
 mod toml_hierarchical;
 mod toml_rule_args;
 mod undesirable_operator;
+mod unused_argument;
 mod unused_function;
 mod unused_object;

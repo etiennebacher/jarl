@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use air_r_syntax::RFunctionDefinition;
 use biome_rowan::AstNode;
 use jarl_semantic::SemanticInfo;
@@ -46,8 +48,10 @@ use crate::rule_set::Rule;
 ///
 /// - functions that are not assigned to a name, such as
 ///   `lapply(x, function(i) 1)`;
-/// - functions passed by name to another function in the same file, such as
-///   `lapply(x, f)`;
+/// - functions used without being called directly, such as `f` in
+///   `lapply(x, f)`, `g <- f`, `function(callback = f)`, or
+///   `do.call("f", args)`. In a package, this can be in any file of the `R/`
+///   folder. Otherwise, it must be in the same file;
 /// - S3 methods, such as `print.foo()`. The generic must come from a package
 ///   attached by default in R, be defined in the same file, or appear in the
 ///   NAMESPACE file;
@@ -78,6 +82,7 @@ use crate::rule_set::Rule;
 pub fn unused_argument(
     info: &SemanticInfo<'_>,
     semantic: &SemanticIndex,
+    package_value_uses: &HashSet<String>,
     checker: &mut Checker,
 ) -> anyhow::Result<()> {
     let capturing_functions = &checker.rule_options.unused_argument.capturing_functions;
@@ -123,6 +128,8 @@ pub fn unused_argument(
             if signatures.is_none() {
                 signatures = Some(ImposedSignatures::new(
                     info.root(),
+                    semantic,
+                    package_value_uses,
                     &checker.namespace_exports,
                 )?);
             }

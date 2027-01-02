@@ -1,5 +1,5 @@
 pub(crate) mod options;
-mod signature;
+pub(crate) mod signature;
 pub(crate) mod unused_argument;
 mod usage_status;
 
@@ -120,6 +120,14 @@ mod tests {
             // Passed to another function
             "f <- function(i) 1\nlapply(1:3, f)",
             "f <- function(e) 1\ntryCatch(g(), error = f)",
+            // Used as a value
+            "f <- function(i) 1\ng <- f",
+            "f <- function(i) 1\nx$callback <- f",
+            "f <- function(i) 1\ng <- if (a) f else h",
+            "f <- function(i) 1\ng <- function(callback = f) callback(1)",
+            "f <- function(i) 1\ndo.call('f', list(1))",
+            "f <- function(i) 1\ndo.call(what = 'f', list(1))",
+            "g <- function() {\n  f <- function(i) 1\n  f\n}",
             // S3 methods
             "print.foo <- function(x, ...) cat('foo')",
             "as.data.frame.foo <- function(x, row.names) 1",
@@ -207,6 +215,59 @@ mod tests {
           |
         2 |   g <- function(y) x
           |                 - Argument `y` is never used.
+          |
+        Found 1 error.
+        ");
+    }
+
+    #[test]
+    fn test_lint_not_used_as_value() {
+        // Only called
+        assert_snapshot!(snapshot_lint("f <- function(x) 1\nf(1)\n1 %>% f"), @"
+        warning: unused_argument
+         --> <test>:1:15
+          |
+        1 | f <- function(x) 1
+          |               - Argument `x` is never used.
+          |
+        Found 1 error.
+        ");
+        // Names that don't refer to the function
+        assert_snapshot!(snapshot_lint("f <- function(x) 1\ng(f = 1)\ny$f\npkg::f"), @"
+        warning: unused_argument
+         --> <test>:1:15
+          |
+        1 | f <- function(x) 1
+          |               - Argument `x` is never used.
+          |
+        Found 1 error.
+        ");
+        // `f` is a parameter or a local variable of `g()`.
+        assert_snapshot!(snapshot_lint("f <- function(x) 1\ng <- function(f) lapply(1, f)"), @"
+        warning: unused_argument
+         --> <test>:1:15
+          |
+        1 | f <- function(x) 1
+          |               - Argument `x` is never used.
+          |
+        Found 1 error.
+        ");
+        assert_snapshot!(snapshot_lint("f <- function(x) 1\ng <- function() {\n  f <- 1\n  print(f)\n}"), @"
+        warning: unused_argument
+         --> <test>:1:15
+          |
+        1 | f <- function(x) 1
+          |               - Argument `x` is never used.
+          |
+        Found 1 error.
+        ");
+        // Only the name given to `do.call()` refers to a function.
+        assert_snapshot!(snapshot_lint("f <- function(x) 1\ng('f')\ndo.call(g, 'f')"), @"
+        warning: unused_argument
+         --> <test>:1:15
+          |
+        1 | f <- function(x) 1
+          |               - Argument `x` is never used.
           |
         Found 1 error.
         ");

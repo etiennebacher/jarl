@@ -62,7 +62,7 @@ pub(crate) fn check_document(
             unused_object(&info, semantic, &package.cross_file_used, checker)?;
         }
         if checker.is_rule_enabled(Rule::UnusedArgument) {
-            unused_argument(&info, semantic, checker)?;
+            unused_argument(&info, semantic, &package.value_uses, checker)?;
         }
         if checker.is_rule_enabled(Rule::AssignmentOnIfNoElse) {
             for expression in &expressions {
