@@ -146,3 +146,81 @@ fn test_scripts_do_not_share_values() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn test_s3_register_in_other_file() -> anyhow::Result<()> {
+    let case = CliTest::package_with_files([
+        (
+            "R/methods.R",
+            "filter.my_class <- function(.data, ..., .by) .data
+filter.other <- function(.data, ..., .by) .data
+",
+        ),
+        (
+            "R/zzz.R",
+            r#".onLoad <- function(libname, pkgname) {
+  vctrs::s3_register("dplyr::filter", "my_class")
+}
+"#,
+        ),
+    ])?;
+
+    insta::assert_snapshot!(
+        case.command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("unused_argument")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: unused_argument
+     --> R/methods.R:2:38
+      |
+    2 | filter.other <- function(.data, ..., .by) .data
+      |                                      --- Argument `.by` is never used.
+      |
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
+
+    ----- stderr -----
+    "
+    );
+
+    // With `unused_object`, Jarl collects the registered methods in another
+    // pass.
+    insta::assert_snapshot!(
+        case.command()
+            .arg("check")
+            .arg(".")
+            .arg("--select")
+            .arg("unused_argument,unused_object")
+            .run()
+            .normalize_os_executable_name(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: unused_argument
+     --> R/methods.R:2:38
+      |
+    2 | filter.other <- function(.data, ..., .by) .data
+      |                                      --- Argument `.by` is never used.
+      |
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
+
+    ----- stderr -----
+    "
+    );
+    Ok(())
+}

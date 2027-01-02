@@ -141,6 +141,48 @@ mod tests {
     }
 
     #[test]
+    fn test_s3_register() {
+        expect_no_lints(&[
+            "
+filter.foo <- function(.data, ..., .by) .data
+.onLoad <- function(libname, pkgname) {
+  s3_register('dplyr::filter', 'foo')
+}",
+            "
+filter.foo <- function(.data, ..., .by) .data
+vctrs::s3_register('dplyr::filter', 'foo', method = NULL)",
+            // The method is passed by name, so it is used as a value.
+            "
+impl <- function(.data, ..., .by) .data
+s3_register('dplyr::filter', 'foo', impl)",
+        ]);
+        // Another class is registered.
+        assert_snapshot!(snapshot_lint("
+filter.foo <- function(.data, ..., .by) .data
+s3_register('dplyr::filter', 'bar')"), @"
+        warning: unused_argument
+         --> <test>:2:36
+          |
+        2 | filter.foo <- function(.data, ..., .by) .data
+          |                                    --- Argument `.by` is never used.
+          |
+        Found 1 error.
+        ");
+        // The call passes its own method, so it doesn't look up `filter.foo`.
+        assert_snapshot!(snapshot_lint("
+filter.foo <- function(.data, ..., .by) .data
+s3_register('dplyr::filter', 'foo', impl)"), @"
+        warning: unused_argument
+         --> <test>:2:36
+          |
+        2 | filter.foo <- function(.data, ..., .by) .data
+          |                                    --- Argument `.by` is never used.
+          |
+        Found 1 error.
+        ");
+    }
+
+    #[test]
     fn test_no_lint_placeholder() {
         expect_no_lints(&[
             "f <- function(x) {}",

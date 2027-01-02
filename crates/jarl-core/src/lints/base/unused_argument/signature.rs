@@ -8,6 +8,7 @@ use biome_rowan::{AstNode, TextRange};
 use oak_core::syntax_ext::RIdentifierExt;
 use oak_semantic::semantic_index::SemanticIndex;
 
+use crate::db::registered_s3_method;
 use crate::lints::base::unused_function::unused_function::{is_assignment_target, local_reads};
 use crate::utils::{StatementsExt, get_arg, get_function_name};
 
@@ -132,6 +133,9 @@ impl<'a> ImposedSignatures<'a> {
 /// - `function(callback = f) 1`;
 /// - `do.call("f", args)`.
 ///
+/// This also returns the methods registered with `s3_register()`, because their
+/// generic chooses the arguments. See [`registered_s3_method`].
+///
 /// Skip `local_reads`, which are the reads of local variables and parameters.
 pub(crate) fn functions_used_as_values(
     root: &RSyntaxNode,
@@ -144,7 +148,8 @@ pub(crate) fn functions_used_as_values(
                 names.insert(identifier.name_text());
             }
         } else if let Some(call) = RCall::cast(node)
-            && let Some(name) = function_named_in_do_call(&call)
+            && let Some(name) =
+                function_named_in_do_call(&call).or_else(|| registered_s3_method(&call))
         {
             names.insert(name);
         }

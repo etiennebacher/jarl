@@ -597,7 +597,9 @@ fn registered_s3_methods(root: &RSyntaxNode) -> HashSet<String> {
         .collect()
 }
 
-fn registered_s3_method(call: &RCall) -> Option<String> {
+/// Return the S3 method that `call` looks up by name, if `call` is
+/// `s3_register()`. See [`registered_s3_methods`].
+pub(crate) fn registered_s3_method(call: &RCall) -> Option<String> {
     if get_function_name(call.function().ok()?) != "s3_register" {
         return None;
     }

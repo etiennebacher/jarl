@@ -54,7 +54,8 @@ use crate::rule_set::Rule;
 ///   folder. Otherwise, it must be in the same file;
 /// - S3 methods, such as `print.foo()`. The generic must come from a package
 ///   attached by default in R, be defined in the same file, or appear in the
-///   NAMESPACE file;
+///   NAMESPACE file. Methods registered with `s3_register()`, such as
+///   `vctrs::s3_register("dplyr::filter", "my_class")`, are also ignored;
 /// - package hooks, such as `.onLoad()`;
 /// - functions whose body is empty, is `NULL`, or only throws an error, such as
 ///   `function(x) stop("Not implemented")`. To add functions that throw an error,
