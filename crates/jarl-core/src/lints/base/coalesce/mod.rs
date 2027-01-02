@@ -373,4 +373,59 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_coalesce_in_own_definition() {
+        // The body of `%||%` defines the operator, so `x %||% y` would call itself.
+        for code in [
+            "`%||%` <- function(x, y) if (is.null(x)) y else x",
+            "`%||%` = function(x, y) if (is.null(x)) y else x",
+            "`%||%` <<- function(x, y) if (is.null(x)) y else x",
+            "\"%||%\" <- function(x, y) if (is.null(x)) y else x",
+            "(function(x, y) if (is.null(x)) y else x) -> `%||%`",
+            "`%||%` <- (function(x, y) if (is.null(x)) y else x)",
+            "assign(\"%||%\", function(x, y) if (is.null(x)) y else x)",
+            r#"`%||%` <- function(x, y) {
+  if (is.null(x)) {
+    y
+  } else {
+    x
+  }
+}"#,
+            r#"`%||%` <- function(x, y) {
+  f <- function(z) if (is.null(z)) y else z
+  f(x)
+}"#,
+        ] {
+            expect_no_lint(code, "coalesce", Some("4.4"));
+        }
+    }
+
+    #[test]
+    fn test_fix_coalesce_null_default_in_own_definition() {
+        // `NULL` as the default gives `x`, which is safe inside the definition.
+        assert_snapshot!(
+            "fix_null_default_in_own_definition",
+            get_fixed_text(
+                vec!["`%||%` <- function(x, y) if (is.null(x)) NULL else x"],
+                "coalesce",
+                Some("4.4")
+            )
+        );
+    }
+
+    #[test]
+    fn test_fix_coalesce_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec![
+                    "foo <- function(x, y) if (is.null(x)) y else x",
+                    "`%or%` <- function(x, y) if (is.null(x)) y else x",
+                ],
+                "coalesce",
+                Some("4.4")
+            )
+        );
+    }
 }

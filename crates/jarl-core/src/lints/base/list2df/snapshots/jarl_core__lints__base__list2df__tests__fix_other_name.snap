@@ -1,0 +1,10 @@
+---
+source: crates/jarl-core/src/lints/base/list2df/mod.rs
+expression: "get_fixed_text(vec![\"to_df <- function(x) do.call(cbind.data.frame, x)\"],\n\"list2df\", Some(\"4.0\"))"
+---
+OLD:
+====
+to_df <- function(x) do.call(cbind.data.frame, x)
+NEW:
+====
+to_df <- function(x) list2DF(x)

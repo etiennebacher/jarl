@@ -204,4 +204,34 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_matrix_apply_in_own_definition() {
+        // The body of `rowSums` or `colMeans` defines the function, so the fix would call itself.
+        for code in [
+            "rowSums <- function(x) apply(x, 1, sum)",
+            "rowMeans <- function(x) apply(x, 1, mean)",
+            "colMeans <- function(x) apply(x, 2, mean)",
+            "`colSums` = function(x) apply(x, 2, sum)",
+        ] {
+            expect_no_lint(code, "matrix_apply", None);
+        }
+    }
+
+    #[test]
+    fn test_fix_matrix_apply_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec![
+                    "my_sums <- function(x) apply(x, 1, sum)",
+                    "my_means <- function(x) apply(x, 2, mean, na.rm = TRUE)",
+                    // The guard checks the name of the fix, so `colSums` is still suggested here.
+                    "rowSums <- function(x) apply(x, 2, sum)",
+                ],
+                "matrix_apply",
+                None
+            )
+        );
+    }
 }

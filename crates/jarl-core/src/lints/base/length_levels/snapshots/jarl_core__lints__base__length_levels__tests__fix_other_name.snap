@@ -1,0 +1,10 @@
+---
+source: crates/jarl-core/src/lints/base/length_levels/mod.rs
+expression: "get_fixed_text(vec![\"n_levels <- function(x) length(levels(x))\"],\n\"length_levels\", None)"
+---
+OLD:
+====
+n_levels <- function(x) length(levels(x))
+NEW:
+====
+n_levels <- function(x) nlevels(x)

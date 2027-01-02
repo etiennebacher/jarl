@@ -1,6 +1,8 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{Formals, get_arg, get_arg_by_name, node_contains_comments};
+use crate::utils::{
+    Formals, get_arg, get_arg_by_name, is_inside_definition_of, node_contains_comments,
+};
 use air_r_syntax::*;
 use biome_rowan::AstNode;
 use biome_rowan::AstSeparatedList;
@@ -130,13 +132,19 @@ pub fn matrix_apply(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnos
         "".to_string()
     };
 
-    let fix = match (fun, margin) {
-        ("mean", "1") => format!("rowMeans({x}{fix_na_rm})"),
-        ("mean", "2") => format!("colMeans({x}{fix_na_rm})"),
-        ("sum", "1") => format!("rowSums({x}{fix_na_rm})"),
-        ("sum", "2") => format!("colSums({x}{fix_na_rm})"),
+    let callee = match (fun, margin) {
+        ("mean", "1") => "rowMeans",
+        ("mean", "2") => "colMeans",
+        ("sum", "1") => "rowSums",
+        ("sum", "2") => "colSums",
         _ => unreachable!(),
     };
+    // The fix would call `callee` inside its own definition, as in
+    // `rowSums <- function(x) apply(x, 1, sum)`.
+    if is_inside_definition_of(ast.syntax(), callee) {
+        return Ok(None);
+    }
+    let fix = format!("{callee}({x}{fix_na_rm})");
 
     let diagnostic = Diagnostic::new(
         ViolationData::new(

@@ -1,0 +1,10 @@
+---
+source: crates/jarl-core/src/lints/base/sample_int/mod.rs
+expression: "get_fixed_text(vec![\"my_sample <- function(n, m) sample(1:n, m)\"],\n\"sample_int\", None)"
+---
+OLD:
+====
+my_sample <- function(n, m) sample(1:n, m)
+NEW:
+====
+my_sample <- function(n, m) sample.int(n, m)

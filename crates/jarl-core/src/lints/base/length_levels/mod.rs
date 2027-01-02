@@ -135,4 +135,28 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_length_levels_in_own_definition() {
+        // The body of `nlevels` defines the function, so `nlevels(...)` would call itself.
+        for code in [
+            "nlevels <- function(x) length(levels(x))",
+            "`nlevels` = function(x) length(levels(x))",
+            "assign(\"nlevels\", function(x) length(levels(x)))",
+        ] {
+            expect_no_lint(code, "length_levels", None);
+        }
+    }
+
+    #[test]
+    fn test_fix_length_levels_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec!["n_levels <- function(x) length(levels(x))"],
+                "length_levels",
+                None
+            )
+        );
+    }
 }

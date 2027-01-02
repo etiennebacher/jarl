@@ -164,4 +164,28 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_list2df_in_own_definition() {
+        // The body of `list2DF` defines the function, so `list2DF(x)` would call itself.
+        for code in [
+            "list2DF <- function(x) do.call(cbind.data.frame, x)",
+            "`list2DF` = function(x) do.call(cbind.data.frame, x)",
+            "assign(\"list2DF\", function(x) do.call(cbind.data.frame, x))",
+        ] {
+            expect_no_lint(code, "list2df", Some("4.0"));
+        }
+    }
+
+    #[test]
+    fn test_fix_list2df_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec!["to_df <- function(x) do.call(cbind.data.frame, x)"],
+                "list2df",
+                Some("4.0")
+            )
+        );
+    }
 }

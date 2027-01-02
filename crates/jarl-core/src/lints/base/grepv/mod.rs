@@ -92,4 +92,28 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_grepv_in_own_definition() {
+        // The body of `grepv` defines the function, so `grepv(...)` would call itself.
+        for code in [
+            "grepv <- function(pattern, x, ...) grep(pattern, x, value = TRUE, ...)",
+            "`grepv` = function(pattern, x, ...) grep(pattern, x, value = TRUE, ...)",
+            "assign(\"grepv\", function(pattern, x, ...) grep(pattern, x, value = TRUE, ...))",
+        ] {
+            expect_no_lint(code, "grepv", Some("4.5"));
+        }
+    }
+
+    #[test]
+    fn test_fix_grepv_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec!["my_grep <- function(pattern, x, ...) grep(pattern, x, value = TRUE, ...)"],
+                "grepv",
+                Some("4.5")
+            )
+        );
+    }
 }

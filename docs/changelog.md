@@ -55,6 +55,13 @@
 
 ### Bug fixes
 
+* The rules `coalesce`, `notin`, `grepv`, `list2df`, `lengths`, `any_is_na`,
+  `length_levels`, `any_duplicated`, `sample_int`, `matrix_apply` and `nzchar`
+  no longer report code that defines a function with the name of the base R
+  function they suggest. Their fix would make the function call itself (#856).
+  The `NA %in% x` and `NA %notin% x` checks of `any_is_na` have no fix, so they
+  still report this code.
+
 * Files with syntax errors no longer report `empty_file`, and the LSP now
   publishes recovered lint diagnostics on files with syntax errors instead of
   ignoring them (#828, @sugarzzzcccsss).

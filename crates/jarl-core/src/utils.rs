@@ -1,7 +1,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::location::Location;
 use air_r_syntax::{
-    AnyRArgumentName, AnyRExpression, RArgument, RArgumentList, RBinaryExpression,
+    AnyRArgumentName, AnyRExpression, AnyRValue, RArgument, RArgumentList, RBinaryExpression,
     RBracedStatements, RCall, RExtractExpressionFields, RIdentifier, RRoot, RStatementList,
     RSyntaxKind, RSyntaxNode,
 };
@@ -133,6 +133,79 @@ pub(crate) fn argument_name(arg: &RArgument) -> Option<String> {
     match arg.name_clause()?.name().ok()? {
         AnyRArgumentName::RIdentifier(ident) => Some(ident.name_text()),
         AnyRArgumentName::RStringValue(s) => {
+            s.inner_string_text().ok().map(|t| t.text().to_string())
+        }
+        _ => None,
+    }
+}
+
+/// Return `true` if `node` sits inside the body of a function that is assigned
+/// to `name`, as in `` `%||%` <- function(x, y) ... ``.
+///
+/// A fix that calls `name` in that body calls the function being defined, so
+/// it recurses forever. Each enclosing function counts, so nested functions
+/// are covered too.
+pub(crate) fn is_inside_definition_of(node: &RSyntaxNode, name: &str) -> bool {
+    node.ancestors().any(|ancestor| {
+        ancestor.kind() == RSyntaxKind::R_FUNCTION_DEFINITION
+            && assigned_name_of_function(&ancestor).as_deref() == Some(name)
+    })
+}
+
+/// Return the name that a function definition is assigned to, if any.
+///
+/// Handle `x <- function`, `x = function`, `x <<- function` and
+/// `function -> x`, with a plain, backtick-quoted or string name. Also handle
+/// `assign("x", function)`, where the name must be a string.
+///
+/// Parentheses around the function are skipped, as in `x <- (function() ...)`.
+fn assigned_name_of_function(func: &RSyntaxNode) -> Option<String> {
+    let mut value_node = func.clone();
+    while let Some(parent) = value_node.parent()
+        && parent.kind() == RSyntaxKind::R_PARENTHESIZED_EXPRESSION
+    {
+        value_node = parent;
+    }
+    let parent = value_node.parent()?;
+    match parent.kind() {
+        RSyntaxKind::R_BINARY_EXPRESSION => {
+            let bin = RBinaryExpression::cast(parent)?;
+            let (target, value) = match bin.operator().ok()?.text_trimmed() {
+                "<-" | "<<-" | "=" => (bin.left().ok()?, bin.right().ok()?),
+                "->" | "->>" => (bin.right().ok()?, bin.left().ok()?),
+                _ => return None,
+            };
+            if value.syntax() != &value_node {
+                return None;
+            }
+            name_of_target(&target)
+        }
+        // The function is an argument of a call, as in `assign("x", function() ...)`.
+        RSyntaxKind::R_ARGUMENT => {
+            // R_ARGUMENT -> R_ARGUMENT_LIST -> R_CALL_ARGUMENTS -> R_CALL
+            let call = RCall::cast(parent.parent()?.parent()?.parent()?)?;
+            if get_function_name(call.function().ok()?) != "assign" {
+                return None;
+            }
+            string_value(&get_arg(&call, &["x"], "x")?.value()?)
+        }
+        _ => None,
+    }
+}
+
+/// Return the name held by an assignment target: a plain identifier or a
+/// string.
+fn name_of_target(target: &AnyRExpression) -> Option<String> {
+    match target {
+        AnyRExpression::RIdentifier(ident) => Some(ident.name_text()),
+        _ => string_value(target),
+    }
+}
+
+/// Return the text of a string literal, without its quotes.
+fn string_value(expr: &AnyRExpression) -> Option<String> {
+    match expr {
+        AnyRExpression::AnyRValue(AnyRValue::RStringValue(s)) => {
             s.inner_string_text().ok().map(|t| t.text().to_string())
         }
         _ => None,

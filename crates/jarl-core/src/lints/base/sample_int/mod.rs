@@ -125,4 +125,27 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_sample_int_in_own_definition() {
+        // The body of `sample.int` defines the function, so `sample.int(...)` would call itself.
+        for code in [
+            "sample.int <- function(n, m) sample(1:n, m)",
+            "`sample.int` = function(n, m) sample(1:n, m)",
+        ] {
+            expect_no_lint(code, "sample_int", None);
+        }
+    }
+
+    #[test]
+    fn test_fix_sample_int_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec!["my_sample <- function(n, m) sample(1:n, m)"],
+                "sample_int",
+                None
+            )
+        );
+    }
 }

@@ -1,6 +1,6 @@
 use crate::diagnostic::*;
 use crate::rule_set::Rule;
-use crate::utils::{Formals, get_arg, node_contains_comments};
+use crate::utils::{Formals, get_arg, is_inside_definition_of, node_contains_comments};
 use air_r_syntax::*;
 use anyhow::Context;
 use biome_rowan::AstNode;
@@ -60,6 +60,9 @@ impl Violation for Lengths {
 pub fn lengths(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
     let funs_to_watch = ["sapply", "vapply", "map_dbl", "map_int"];
     if !funs_to_watch.contains(&fn_name) {
+        return Ok(None);
+    }
+    if is_inside_definition_of(ast.syntax(), "lengths") {
         return Ok(None);
     }
 

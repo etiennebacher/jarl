@@ -1,0 +1,10 @@
+---
+source: crates/jarl-core/src/lints/base/notin/mod.rs
+expression: "get_fixed_text(vec![\"`%not_in%` <- function(x, y) !(x %in% y)\"], \"notin\",\nSome(\"4.6\"))"
+---
+OLD:
+====
+`%not_in%` <- function(x, y) !(x %in% y)
+NEW:
+====
+`%not_in%` <- function(x, y) x %notin% y

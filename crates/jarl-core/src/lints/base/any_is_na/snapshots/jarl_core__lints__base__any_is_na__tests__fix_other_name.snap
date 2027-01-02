@@ -1,0 +1,17 @@
+---
+source: crates/jarl-core/src/lints/base/any_is_na/mod.rs
+expression: "get_fixed_text(vec![\"has_na <- function(x) any(is.na(x))\",\n\"assign(anyNA, function(x) any(is.na(x)))\",], \"any_is_na\", None)"
+---
+OLD:
+====
+has_na <- function(x) any(is.na(x))
+NEW:
+====
+has_na <- function(x) anyNA(x)
+
+OLD:
+====
+assign(anyNA, function(x) any(is.na(x)))
+NEW:
+====
+assign(anyNA, function(x) anyNA(x))

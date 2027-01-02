@@ -2,7 +2,7 @@ use crate::diagnostic::*;
 use crate::rule_set::Rule;
 use crate::utils::{
     argument_name, get_named_args, get_nested_functions_content, get_unnamed_args,
-    is_function_from, node_contains_comments,
+    is_function_from, is_inside_definition_of, node_contains_comments,
 };
 use air_r_syntax::*;
 use biome_rowan::{AstNode, AstSeparatedList};
@@ -54,6 +54,10 @@ use biome_rowan::{AstNode, AstSeparatedList};
 /// `any(duplicated(x), duplicated(y))`.
 pub fn any_duplicated(ast: &RCall, fn_name: &str) -> anyhow::Result<Option<Diagnostic>> {
     if fn_name != "any" {
+        return Ok(None);
+    }
+    // Both fixes call `anyDuplicated()`, which must not be called inside its own definition.
+    if is_inside_definition_of(ast.syntax(), "anyDuplicated") {
         return Ok(None);
     }
 

@@ -120,4 +120,28 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn test_no_lint_lengths_in_own_definition() {
+        // The body of `lengths` defines the function, so `lengths(x)` would call itself.
+        for code in [
+            "lengths <- function(x) vapply(x, length, integer(1))",
+            "`lengths` = function(x) sapply(x, length)",
+            "assign(\"lengths\", function(x) vapply(x, length, integer(1)))",
+        ] {
+            expect_no_lint(code, "lengths", None);
+        }
+    }
+
+    #[test]
+    fn test_fix_lengths_outside_own_definition() {
+        assert_snapshot!(
+            "fix_other_name",
+            get_fixed_text(
+                vec!["n <- function(x) vapply(x, length, integer(1))"],
+                "lengths",
+                None
+            )
+        );
+    }
 }
