@@ -190,3 +190,4 @@ website:
             - rules/vector_logic.md
             - rules/which_grepl.md
             - rules/yoda_condition.md
+            - rules/zero_indexing.md
