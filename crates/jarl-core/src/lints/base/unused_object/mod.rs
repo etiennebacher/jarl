@@ -1508,90 +1508,90 @@ f()",
 
     #[test]
     fn test_no_lint_interpolation_through_variable() {
-        expect_no_lint(
-            "foo <- 1\nmsg <- \"hi {foo}\"\ncli::cli_abort(msg)",
-            "unused_object",
-            None,
-        );
-        expect_no_lint(
-            "foo <- 1\nmsg <- \"hi {.val {foo}}\"\ncli::cli_abort(c(\"Error\", i = msg))",
-            "unused_object",
-            None,
-        );
-        expect_no_lint(
-            "library(glue)\nfoo <- 1\n\"hi {foo}\" -> msg\nglue(msg)",
-            "unused_object",
-            None,
-        );
-        expect_no_lint(
-            "library(glue)\nfoo <- 1\nmsg <- \"hi <foo>\"\nglue(msg, .open = \"<\", .close = \">\")",
-            "unused_object",
-            None,
-        );
-        // The string is interpolated where the call is, so `foo` can be
-        // defined after `msg`.
-        expect_no_lint(
-            "msg <- \"hi {foo}\"\nfoo <- 1\ncli::cli_abort(msg)",
-            "unused_object",
-            None,
-        );
-        expect_no_lint(
-            "f <- function(msg = \"hi {foo}\") {\n  foo <- 1\n  cli::cli_abort(msg)\n}\nf()",
-            "unused_object",
-            None,
-        );
+        for code in [
+            r#"
+foo <- 1
+msg <- "hi {foo}"
+cli::cli_abort(msg)"#,
+            r#"
+foo <- 1
+msg <- "hi {.val {foo}}"
+cli::cli_abort(c("Error", i = msg))"#,
+            r#"
+library(glue)
+foo <- 1
+"hi {foo}" -> msg
+glue(msg)"#,
+            r#"
+library(glue)
+foo <- 1
+msg <- "hi <foo>"
+glue(msg, .open = "<", .close = ">")"#,
+            // The string is interpolated where the call is, so `foo` can be
+            // defined after `msg`.
+            r#"
+msg <- "hi {foo}"
+foo <- 1
+cli::cli_abort(msg)"#,
+            r#"
+f <- function(msg = "hi {foo}") {
+  foo <- 1
+  cli::cli_abort(msg)
+}
+f()"#,
+        ] {
+            expect_no_lint(code, "unused_object", None);
+        }
     }
 
     #[test]
     fn test_no_lint_interpolation_through_variable_several_strings() {
-        expect_no_lint(
-            "
+        for code in [
+            r#"
 a <- 1
 b <- 2
 if (cond) {
-  msg <- \"{a}\"
+  msg <- "{a}"
 } else {
-  msg <- \"{b}\"
+  msg <- "{b}"
 }
-cli::cli_abort(msg)",
-            "unused_object",
-            None,
-        );
-        // The value of `msg` is built in several steps.
-        expect_no_lint(
-            "
+cli::cli_abort(msg)"#,
+            // The value of `msg` is built in several steps.
+            r#"
 a <- 1
 b <- 2
-msg <- \"{a}\"
-msg <- c(msg, i = \"{b}\")
-cli::cli_abort(msg)",
-            "unused_object",
-            None,
-        );
-        // `msg` depends on itself.
-        expect_no_lint(
-            "
+msg <- "{a}"
+msg <- c(msg, i = "{b}")
+cli::cli_abort(msg)"#,
+            // `msg` depends on itself.
+            r#"
 a <- 1
 msg <- NULL
 for (i in 1:3) {
-  msg <- c(msg, \"{a}\")
+  msg <- c(msg, "{a}")
 }
-cli::cli_abort(msg)",
-            "unused_object",
-            None,
-        );
+cli::cli_abort(msg)"#,
+        ] {
+            expect_no_lint(code, "unused_object", None);
+        }
     }
 
     #[test]
     fn test_lint_variable_string_not_interpolated() {
         // `message()` doesn't interpolate `msg`.
         assert_snapshot!(
-            snapshot_lint("library(cli)\nfoo <- 1\nmsg <- \"hi {foo}\"\nmessage(msg)"),
+            snapshot_lint(
+                r#"
+library(cli)
+foo <- 1
+msg <- "hi {foo}"
+message(msg)"#
+            ),
             @"
         warning: unused_object
-         --> <test>:2:1
+         --> <test>:3:1
           |
-        2 | foo <- 1
+        3 | foo <- 1
           | --- Object `foo` is defined but never used.
           |
         Found 1 error.
@@ -1599,13 +1599,15 @@ cli::cli_abort(msg)",
         );
         // `msg` has another value when it reaches `cli_abort()`.
         assert_snapshot!(
-            snapshot_lint("
+            snapshot_lint(
+                r#"
 library(cli)
 foo <- 1
-msg <- \"hi {foo}\"
+msg <- "hi {foo}"
 print(msg)
-msg <- \"bye\"
-cli_abort(msg)"),
+msg <- "bye"
+cli_abort(msg)"#
+            ),
             @"
         warning: unused_object
          --> <test>:3:1
@@ -1618,12 +1620,17 @@ cli_abort(msg)"),
         );
         // Without cli, `cli_abort()` is an unknown function.
         assert_snapshot!(
-            snapshot_lint("foo <- 1\nmsg <- \"hi {foo}\"\ncli_abort(msg)"),
+            snapshot_lint(
+                r#"
+foo <- 1
+msg <- "hi {foo}"
+cli_abort(msg)"#
+            ),
             @"
         warning: unused_object
-         --> <test>:1:1
+         --> <test>:2:1
           |
-        1 | foo <- 1
+        2 | foo <- 1
           | --- Object `foo` is defined but never used.
           |
         Found 1 error.
@@ -1635,12 +1642,14 @@ cli_abort(msg)"),
     fn test_lint_interpolation_through_variable_reassignment() {
         // The second `foo` comes after the call that interpolates `msg`.
         assert_snapshot!(
-            snapshot_lint("
+            snapshot_lint(
+                r#"
 library(cli)
 foo <- 1
-msg <- \"hi {foo}\"
+msg <- "hi {foo}"
 cli_text(msg)
-foo <- 2"),
+foo <- 2"#
+            ),
             @"
         warning: unused_object
          --> <test>:6:1
@@ -1653,13 +1662,15 @@ foo <- 2"),
         );
         // `glue()` already replaced `{foo}` before the second `foo`.
         assert_snapshot!(
-            snapshot_lint("
+            snapshot_lint(
+                r#"
 library(cli)
 library(glue)
 foo <- 1
-msg <- glue(\"hi {foo}\")
+msg <- glue("hi {foo}")
 foo <- 2
-cli_text(msg)"),
+cli_text(msg)"#
+            ),
             @"
         warning: unused_object
          --> <test>:6:1
