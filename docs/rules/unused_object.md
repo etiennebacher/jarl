@@ -25,6 +25,14 @@ this rule handles the following cases:
   glue::glue("{print(x)}")
   ```
 
+  The string can also be stored in a variable first:
+
+  ```r
+  x <- 1
+  msg <- "{x}"
+  cli::cli_abort(msg)
+  ```
+
   Custom functions or functions from other packages providing string
   interpolation are not supported.
 

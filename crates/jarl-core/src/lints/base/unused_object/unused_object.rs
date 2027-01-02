@@ -39,6 +39,14 @@ use crate::utils::get_function_name;
 ///   glue::glue("{print(x)}")
 ///   ```
 ///
+///   The string can also be stored in a variable first:
+///
+///   ```r
+///   x <- 1
+///   msg <- "{x}"
+///   cli::cli_abort(msg)
+///   ```
+///
 ///   Custom functions or functions from other packages providing string
 ///   interpolation are not supported.
 ///

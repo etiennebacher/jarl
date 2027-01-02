@@ -35,6 +35,8 @@
     `anyNA(x) || anyNA(y)` (#848, @Yousa-Mirage).
   * `any_duplicated` now reports `any(duplicated(x), duplicated(y))` and suggests
     `anyDuplicated(x) > 0 || anyDuplicated(y) > 0` (#849, @Yousa-Mirage).
+  * `unused_object` now detects string interpolation when the string is stored in a
+    variable first, e.g. `msg <- "hi {foo}"; cli::cli_abort(msg)` (#858).
 
 * Jarl handles parsing errors better, which may lead to more code being analysed
   in files with parsing errors (#762). Thanks to Davis Vaughan for his work
