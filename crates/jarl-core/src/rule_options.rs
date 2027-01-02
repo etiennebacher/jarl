@@ -106,6 +106,7 @@ declare_rule_options! {
     base::undesirable_function => ResolvedUndesirableFunctionOptions,
     base::undesirable_operator => ResolvedUndesirableOperatorOptions,
     base::unreachable_code => ResolvedUnreachableCodeOptions,
+    base::unused_argument => ResolvedUnusedArgumentOptions,
     base::unused_function => ResolvedUnusedFunctionOptions,
     base::unused_object => ResolvedUnusedObjectOptions,
 }

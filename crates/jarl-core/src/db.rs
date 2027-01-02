@@ -33,7 +33,8 @@ use oak_scan::ScanScheduler;
 use oak_semantic::semantic_index::{DefinitionKind, SemanticCallKind, SemanticIndex};
 use rayon::prelude::*;
 
-use crate::lints::base::unused_function::unused_function::function_reads;
+use crate::lints::base::unused_argument::signature::functions_used_as_values;
+use crate::lints::base::unused_function::unused_function::{function_reads, local_reads};
 use crate::package::find_package_root;
 use crate::utils::{Formals, get_arg, get_function_name};
 
@@ -73,6 +74,8 @@ struct FileUses {
     source_targets: Vec<PathBuf>,
     /// See [`function_reads`].
     function_reads: HashSet<String>,
+    /// See [`functions_used_as_values`].
+    value_uses: HashSet<String>,
     /// See [`registered_s3_methods`].
     registered_s3_methods: HashSet<String>,
 }
@@ -179,6 +182,9 @@ pub struct CrossFileAnalysis {
     /// Per-file (relativized path) names that may call a package function,
     /// for `unused_function`. Files that fail to parse have no entry.
     pub function_reads: HashMap<PathBuf, HashSet<String>>,
+    /// Per-file (relativized path) names used as values, for
+    /// `unused_argument`. Files that fail to parse have no entry.
+    pub value_uses: HashMap<PathBuf, HashSet<String>>,
 }
 
 impl AnalysisDb {
@@ -369,11 +375,14 @@ impl AnalysisDb {
                     ),
                 );
                 let mut uses = collect_file_uses(path.clone(), &index);
-                uses.function_reads = function_reads(&source, &parsed.syntax(), &index);
+                let root = parsed.syntax();
+                let locals = local_reads(&root, &index);
+                uses.function_reads = function_reads(&source, &root, &locals);
+                uses.value_uses = functions_used_as_values(&root, &locals);
                 // Most files never call `s3_register()`, so check the text
                 // before walking the tree.
                 if source.contains("s3_register") {
-                    uses.registered_s3_methods = registered_s3_methods(&parsed.syntax());
+                    uses.registered_s3_methods = registered_s3_methods(&root);
                 }
                 Some((Arc::new(index), uses))
             })
@@ -478,11 +487,19 @@ impl AnalysisDb {
 
         let mut indices = HashMap::new();
         let mut function_reads = HashMap::new();
+        let mut value_uses = HashMap::new();
         for (index, file) in built {
             function_reads.insert(file.path.clone(), file.function_reads);
+            value_uses.insert(file.path.clone(), file.value_uses);
             indices.insert(file.path, index);
         }
-        CrossFileAnalysis { used, indices, source_index_cache, function_reads }
+        CrossFileAnalysis {
+            used,
+            indices,
+            source_index_cache,
+            function_reads,
+            value_uses,
+        }
     }
 }
 
@@ -555,6 +572,7 @@ fn collect_file_uses(path: PathBuf, index: &SemanticIndex) -> FileUses {
         import_uses,
         source_targets,
         function_reads: HashSet::new(),
+        value_uses: HashSet::new(),
         registered_s3_methods: HashSet::new(),
     }
 }
@@ -579,7 +597,9 @@ fn registered_s3_methods(root: &RSyntaxNode) -> HashSet<String> {
         .collect()
 }
 
-fn registered_s3_method(call: &RCall) -> Option<String> {
+/// Return the S3 method that `call` looks up by name, if `call` is
+/// `s3_register()`. See [`registered_s3_methods`].
+pub(crate) fn registered_s3_method(call: &RCall) -> Option<String> {
     if get_function_name(call.function().ok()?) != "s3_register" {
         return None;
     }

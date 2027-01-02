@@ -2099,6 +2099,98 @@ foo <- function() {
     Ok(())
 }
 
+// unused_argument ----------------------------------------
+
+#[test]
+fn test_unused_argument_extend_capturing_functions() -> anyhow::Result<()> {
+    let case = CliTest::with_files([
+        (
+            "jarl.toml",
+            r#"
+[lint]
+select = ["unused_argument"]
+
+[lint.unused_argument]
+extend-capturing-functions = ["capture_args"]
+"#,
+        ),
+        (
+            "test.R",
+            "f <- function(x) capture_args()\ng <- function(x) 1",
+        ),
+    ])?;
+
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .run()
+            .normalize_os_executable_name()
+            .normalize_temp_paths(),
+        @"
+
+    success: false
+    exit_code: 1
+    ----- stdout -----
+    warning: unused_argument
+     --> test.R:2:15
+      |
+    2 | g <- function(x) 1
+      |               - Argument `x` is never used.
+      |
+
+
+    ── Summary ──────────────────────────────────────
+    Found 1 error.
+
+    ----- stderr -----
+    "
+    );
+
+    Ok(())
+}
+
+#[test]
+fn test_unused_argument_both_base_and_extend_is_error() -> anyhow::Result<()> {
+    let case = CliTest::with_files([
+        (
+            "jarl.toml",
+            r#"
+[lint]
+
+[lint.unused_argument]
+capturing-functions = ["foo"]
+extend-capturing-functions = ["bar"]
+"#,
+        ),
+        ("test.R", "x <- 1"),
+    ])?;
+
+    insta::assert_snapshot!(
+        &mut case
+            .command()
+            .arg("check")
+            .arg(".")
+            .run()
+            .normalize_os_executable_name()
+            .normalize_temp_paths(),
+        @"
+
+    success: false
+    exit_code: 255
+    ----- stdout -----
+
+    ----- stderr -----
+    jarl failed
+      Cause: Invalid configuration in [TEMP_DIR]/jarl.toml:
+    Cannot specify both `capturing-functions` and `extend-capturing-functions` in `[lint.unused_argument]`.
+    "
+    );
+
+    Ok(())
+}
+
 // unused_object ----------------------------------------
 
 #[test]

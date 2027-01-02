@@ -178,6 +178,7 @@ dat <- as.data.frame(
     c("unnecessary_nesting", "readability", "✅", "Disabled by default"),
     c("unnecessary_parentheses", "readability", "✅", ""),
     c("unreachable_code", "readability, suspicious", "❌", ""),
+    c("unused_argument", "correctness", "❌", "Disabled by default"),
     c("unused_function", "correctness", "❌", ""),
     c("unused_object", "correctness", "❌", "Disabled by default"),
     c("vector_logic", "performance", "❌", ""),

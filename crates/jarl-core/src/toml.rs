@@ -31,6 +31,7 @@ use crate::lints::base::true_false_symbol::options::TrueFalseSymbolOptions;
 use crate::lints::base::undesirable_function::options::UndesirableFunctionOptions;
 use crate::lints::base::undesirable_operator::options::UndesirableOperatorOptions;
 use crate::lints::base::unreachable_code::options::UnreachableCodeOptions;
+use crate::lints::base::unused_argument::options::UnusedArgumentOptions;
 use crate::lints::base::unused_function::options::UnusedFunctionOptions;
 use crate::lints::base::unused_object::options::UnusedObjectOptions;
 use crate::per_file_ignores::PerFileIgnores;
@@ -561,6 +562,15 @@ pub struct LinterTomlOptions {
     /// Specifying both is an error.
     #[serde(rename = "unreachable_code")]
     pub unreachable_code: Option<UnreachableCodeOptions>,
+
+    /// # Options for the `unused_argument` rule
+    ///
+    /// Use `capturing-functions` to fully replace the default list of functions
+    /// that can read the arguments of their caller without naming them. Use
+    /// `extend-capturing-functions` to add to the default list.
+    /// Specifying both is an error.
+    #[serde(rename = "unused_argument")]
+    pub unused_argument: Option<UnusedArgumentOptions>,
 
     /// # Options for the `unused_function` rule
     ///

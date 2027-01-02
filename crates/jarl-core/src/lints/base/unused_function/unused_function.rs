@@ -300,8 +300,35 @@ pub(crate) fn compute_unused_from_shared(
 pub(crate) fn function_reads(
     source: &str,
     root: &RSyntaxNode,
-    index: &SemanticIndex,
+    local_reads: &HashSet<TextRange>,
 ) -> HashSet<String> {
+    let mut reads: HashSet<String> = HashSet::new();
+    for node in root.descendants() {
+        match node.kind() {
+            RSyntaxKind::R_IDENTIFIER if is_function_read(&node, local_reads) => {
+                if let Some(ident) = air_r_syntax::RIdentifier::cast(node) {
+                    reads.insert(ident.name_text());
+                }
+            }
+            RSyntaxKind::R_STRING_VALUE => {
+                reads.extend(scan_symbols(&node.text_trimmed().to_string()).into_keys());
+            }
+            _ => {}
+        }
+    }
+
+    let roxygen: Vec<&str> = source
+        .lines()
+        .filter(|line| line.trim_start().starts_with("#'"))
+        .collect();
+    reads.extend(scan_symbols(&roxygen.join("\n")).into_keys());
+
+    reads
+}
+
+/// Return the ranges of the reads that resolve to a parameter or a local of an
+/// enclosing function. Such a read can't refer to a function of the package.
+pub(crate) fn local_reads(root: &RSyntaxNode, index: &SemanticIndex) -> HashSet<TextRange> {
     let file_scope = ScopeId::from(0);
     let mut local_reads: HashSet<TextRange> = HashSet::new();
     for scope in index.scope_ids() {
@@ -332,29 +359,7 @@ pub(crate) fn function_reads(
             }
         }
     }
-
-    let mut reads: HashSet<String> = HashSet::new();
-    for node in root.descendants() {
-        match node.kind() {
-            RSyntaxKind::R_IDENTIFIER if is_function_read(&node, &local_reads) => {
-                if let Some(ident) = air_r_syntax::RIdentifier::cast(node) {
-                    reads.insert(ident.name_text());
-                }
-            }
-            RSyntaxKind::R_STRING_VALUE => {
-                reads.extend(scan_symbols(&node.text_trimmed().to_string()).into_keys());
-            }
-            _ => {}
-        }
-    }
-
-    let roxygen: Vec<&str> = source
-        .lines()
-        .filter(|line| line.trim_start().starts_with("#'"))
-        .collect();
-    reads.extend(scan_symbols(&roxygen.join("\n")).into_keys());
-
-    reads
+    local_reads
 }
 
 fn is_function_read(node: &RSyntaxNode, local_reads: &HashSet<TextRange>) -> bool {
@@ -385,7 +390,7 @@ fn is_slot_access(parent: &RSyntaxNode) -> bool {
         .is_some_and(|operator| operator.text_trimmed() == "@")
 }
 
-fn is_assignment_target(parent: &RSyntaxNode, node: &RSyntaxNode) -> bool {
+pub(crate) fn is_assignment_target(parent: &RSyntaxNode, node: &RSyntaxNode) -> bool {
     let Some(bin) = RBinaryExpression::cast(parent.clone()) else {
         return false;
     };
