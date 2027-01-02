@@ -34,6 +34,7 @@ const DEFAULT_CAPTURING_FUNCTIONS: &[&str] = &[
     "ls",
     // Evaluation of code built elsewhere
     "eval",
+    "eval.parent",
     "evalq",
     "eval_bare",
 ];
